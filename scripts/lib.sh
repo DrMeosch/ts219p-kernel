@@ -150,6 +150,19 @@ confirm() {
 
 timestamp() { date -u +%Y%m%dT%H%M%SZ; }
 
+# known_good_from_snapshot <state.txt>: the known-good Debian kernel named in the snapshot's
+# kernel-packages section (dpkg-query `${db:Status-Abbrev} ${Package} ${Version}` lines):
+# the newest installed linux-image-<version>-marvell package, preferring held ones. The
+# known-good kernel is held (AGENTS.md), so dpkg shows it as `hi`; an older Debian kernel that
+# is merely installed shows `ii` and must not win. Prints nothing when there is none.
+known_good_from_snapshot() {
+    local pkgs
+    pkgs="$(awk '/^### kernel-packages$/{f=1; next} /^### /{f=0}
+        f && ($1 == "hi" || $1 == "ii") && $2 ~ /^linux-image-[0-9].*-marvell$/ {
+            sub("^linux-image-", "", $2); print $1, $2 }' "$1")"
+    { grep '^hi ' <<<"$pkgs" || grep '^ii ' <<<"$pkgs" || true; } | cut -d' ' -f2 | sort -V | tail -n1
+}
+
 # built_releases: the out/<release>/ names that contain a linux-image .deb, oldest first; none
 # (and success) without out/. Not the out/<release>.TOO-BIG-*/ directories build.sh moves a
 # kernel that does not fit to.

@@ -1,2 +1,9 @@
 # Modules loaded on the NAS that a new kernel may legitimately lack.
 # One module name per line (underscores, as lsmod prints them). Add a comment why.
+
+# t10_pi: no longer a module in 6.12 (BLK_DEV_INTEGRITY_T10 is gone upstream): block/t10-pi.c is
+# built into the block layer with BLK_DEV_INTEGRITY=y, and bool code is not in modules.builtin.
+t10_pi
+# multipath: md-multipath (MD_MULTIPATH) is gone upstream in 6.12 after years of deprecation;
+# dm-multipath replaces it. The NAS loads it with the other md personalities but does not use it (RAID1 only).
+multipath

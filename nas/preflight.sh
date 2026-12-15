@@ -29,11 +29,14 @@ else
     warn "fw_printenv not available; cannot check U-Boot env"
 fi
 
-dpkg-query -W -f '${Status}\n' flash-kernel 2>/dev/null | grep -q 'install ok installed' \
+# dpkg Status is "install ok installed", or "hold ok installed" for a held package.
+installed() { dpkg-query -W -f '${Status}\n' "$1" 2>/dev/null | grep -qE '^(install|hold) ok installed$'; }
+
+installed flash-kernel \
     && good "flash-kernel installed ($(dpkg-query -W -f '${Version}' flash-kernel))" || bad "flash-kernel not installed"
 apt-mark showhold | grep -qx flash-kernel && good "flash-kernel is held" || warn "flash-kernel is not held (trixie has no QNAP-tested version)"
 
-dpkg-query -W -f '${Status}\n' "linux-image-$KG" 2>/dev/null | grep -q 'install ok installed' \
+installed "linux-image-$KG" \
     && good "known-good kernel linux-image-$KG installed" || bad "known-good kernel linux-image-$KG is not installed"
 [ -d "/lib/modules/$KG" ] && good "/lib/modules/$KG present" || bad "/lib/modules/$KG missing"
 apt-mark showhold | grep -qx "linux-image-$KG" && good "known-good kernel is held" || warn "linux-image-$KG is not held"

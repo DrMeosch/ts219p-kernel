@@ -1,0 +1,79 @@
+Module                  Size  Used by
+af_packet              35473  4
+8021q                  21230  0
+garp                    5632  1 8021q
+stp                     1685  1 garp
+mrp                     7204  1 8021q
+llc                     3796  2 garp,stp
+rfkill                 16888  1
+qrtr                   22322  2
+binfmt_misc             9297  1
+ofpart                  4398  0
+cmdlinepart             2978  0
+spi_nor                74285  0
+mtd                    50553  9 spi_nor,ofpart,cmdlinepart
+sata_mv                26742  2
+marvell                18092  1
+libata                221175  1 sata_mv
+sg                     20517  0
+mvmdio                  4867  1
+mv643xx_eth            26359  0
+marvell_cesa           30163  0
+libdes                 16223  1 marvell_cesa
+orion_wdt               6623  0
+watchdog               19930  1 orion_wdt
+spi_orion               5775  0
+kirkwood_thermal        2122  0
+evdev                  10598  2
+nfsd                  408487  5
+auth_rpcgss            82590  1 nfsd
+nfs_acl                 3829  1 nfsd
+lockd                  73784  1 nfsd
+grace                   2054  2 nfsd,lockd
+sunrpc                358355  20 auth_rpcgss,nfsd,nfs_acl,lockd
+gpio_keys               8583  0
+fuse                   92772  1
+configfs               25095  1
+nfnetlink               6749  1
+ip_tables              11329  0
+x_tables               18878  1 ip_tables
+ipv6                  439455  56
+autofs4                27407  2
+ext4                  616859  3
+crc16                   1329  1 ext4
+mbcache                 4347  1 ext4
+jbd2                   93024  1 ext4
+dm_mod                 97176  3
+sd_mod                 35070  4
+t10_pi                  6427  1 sd_mod
+crc64_rocksoft          2147  1 t10_pi
+crc64                   5124  1 crc64_rocksoft
+crc_t10dif              2091  1 t10_pi
+crct10dif_generic       1641  1
+crct10dif_common        1342  2 crct10dif_generic,crc_t10dif
+uas                    12768  0
+usb_storage            45656  3 uas
+scsi_mod              175699  5 sd_mod,usb_storage,libata,uas,sg
+scsi_common             3231  5 usb_storage,libata,uas,sg,scsi_mod
+raid10                 45438  0
+raid456               128696  0
+libcrc32c               1370  1 raid456
+crc32c_generic          1926  5
+async_raid6_recov       5913  1 raid456
+async_memcpy            1862  2 raid456,async_raid6_recov
+async_pq                4937  2 raid456,async_raid6_recov
+async_xor               4025  3 async_pq,raid456,async_raid6_recov
+xor                     4244  1 async_xor
+async_tx                2862  5 async_xor,async_pq,raid456,async_memcpy,async_raid6_recov
+raid6_pq               87236  3 async_pq,raid456,async_raid6_recov
+raid1                  31467  1
+raid0                  11979  0
+multipath               6005  0
+linear                  3896  0
+md_mod                119633  7 raid1,raid10,multipath,linear,raid0,raid456
+ehci_orion              3509  0
+ehci_hcd               51278  1 ehci_orion
+usbcore               169479  4 ehci_orion,usb_storage,ehci_hcd,uas
+rtc_s35390a             5714  0
+nls_base                5835  1 usbcore
+usb_common              7612  2 ehci_hcd,usbcore

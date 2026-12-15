@@ -45,7 +45,9 @@ log "packaging with bindeb-pkg"
 rm -f "$(dirname "$src")"/linux-*"${release}"*_armel.deb
 # DPKG_FLAGS=-d: dpkg-checkbuilddeps would demand libssl-dev for the armel *target*, which a
 # cross build doesn't need; the real host dependencies come from `make deps`.
-kmake "$src" bindeb-pkg KDEB_PKGVERSION="$pkgver" KDEB_COMPRESS=xz DPKG_FLAGS=-d >>"$blog" 2>&1 \
+# KBUILD_DEBARCH=armel: the NAS is armel. bindeb-pkg would guess armhf from CONFIG_VFP (set in
+# Debian's marvell config), and dpkg on the NAS refuses an armhf package.
+kmake "$src" bindeb-pkg KDEB_PKGVERSION="$pkgver" KDEB_COMPRESS=xz DPKG_FLAGS=-d KBUILD_DEBARCH=armel >>"$blog" 2>&1 \
     || { tail -n 40 "$blog" >&2; die "bindeb-pkg failed (see $blog)"; }
 
 shopt -s nullglob
