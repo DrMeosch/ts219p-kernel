@@ -12,7 +12,8 @@ target="${1:-$KNOWN_GOOD_KERNEL}"
 mkdir -p "$LOG_DIR"
 rlog="$LOG_DIR/rollback-$target-$(timestamp).log"
 
-nas_ssh "dpkg-query -W -f '\${Status}' linux-image-$target | grep -q 'install ok installed' && test -f /boot/initrd.img-$target" \
+# dpkg Status: "install ok installed", or "hold ok installed" for a held kernel (the known-good one).
+nas_ssh "dpkg-query -W -f '\${Status}' linux-image-$target | grep -qE '^(install|hold) ok installed\$' && test -f /boot/initrd.img-$target" \
     || die "linux-image-$target (with /boot/initrd.img-$target) is not installed on the NAS"
 nas_ssh 'test -c /dev/mtd1 && test -c /dev/mtd2' \
     || die "the running kernel has no /dev/mtd1 or /dev/mtd2; only the serial console can help now (docs/recovery.md)"
@@ -27,3 +28,7 @@ if [[ $rc -ne 0 ]] || ! check_flash_log "$rlog" "$DTB_NAME" "$MTD_KERNEL_BYTES" 
 fi
 printf '%s\t%s\t%s\n' "$(timestamp)" "$target" "rolled-back-flash" >> "$LOG_DIR/deployments.tsv"
 ok "$target is in flash. Reboot the NAS, then: scripts/verify.sh $target"
+if [[ "$target" == "$KNOWN_GOOD_KERNEL" ]]; then
+    # flash-kernel only flashes the newest installed version unless forced (PLAN.md P4).
+    warn "the next kernel or initramfs update flashes the newest installed kernel again; to keep $target, remove the newer kernel packages"
+fi

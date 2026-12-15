@@ -32,7 +32,11 @@ case "$cmd" in
         echo "Flashing kernel (using 2950118/3145728 bytes)... done."
         echo "Flashing initramfs (using 6100000/12582912 bytes)... done."
         exit 0 ;;
-    *dpkg-query*|"test -c /dev/mtd1 && test -c /dev/mtd2") exit 0 ;;
+    *dpkg-query*)
+        # rollback.sh's installed check, run for real against the fake NAS's dpkg-query and /boot.
+        PATH="$FAKE_NAS/bin:$PATH" sh -c "$(printf '%s' "$cmd" | sed "s#/boot/#$FAKE_NAS/boot/#g")"
+        exit $? ;;
+    "test -c /dev/mtd1 && test -c /dev/mtd2") exit 0 ;;
     *"flash-kernel --force"*)
         echo "Using DTB: kirkwood-ts219-6282.dtb"
         echo "Flashing kernel (using 2678848/3145728 bytes)... done."
@@ -43,10 +47,23 @@ echo "fake ssh: unexpected command: $cmd" >&2
 exit 99
 EOF
 chmod +x "$TMP/bin/ssh" "$TMP/bin/scp"
+# The fake NAS: its dpkg-query and /boot. The known-good kernel is held, as on the real NAS, so
+# dpkg reports "hold ok installed" for it.
+mkdir -p "$TMP/nas/bin" "$TMP/nas/boot"
+touch "$TMP/nas/boot/initrd.img-6.1.0-44-marvell"
+cat > "$TMP/nas/bin/dpkg-query" <<'EOF'
+#!/bin/sh
+for a; do pkg="$a"; done
+case "$pkg" in
+    linux-image-6.1.0-44-marvell) printf 'hold ok installed' ;;
+    *) echo "dpkg-query: no packages found matching $pkg" >&2; exit 1 ;;
+esac
+EOF
+chmod +x "$TMP/nas/bin/dpkg-query"
 
 run_deploy() {
     env PATH="$TMP/bin:$PATH" NAS_ENV="$TMP/nas.env" OUT_DIR="$TMP/out" LOG_DIR="$TMP/logs" \
-        STATE_DIR="$TMP/state" ASSUME_YES=1 FAKE_FLASH="$1" "$ROOT/scripts/deploy.sh"
+        STATE_DIR="$TMP/state" ASSUME_YES=1 FAKE_FLASH="$1" FAKE_NAS="$TMP/nas" "$ROOT/scripts/deploy.sh"
 }
 
 expect_rc 0 "good flash: deploy succeeds" run_deploy ok
@@ -58,6 +75,7 @@ grep -q "$rel"$'\t'flashed "$TMP/logs/deployments.tsv" \
 expect_rc 0 "failed flash: deploy offers rollback, rollback (auto-confirmed in test) succeeds" run_deploy nospace
 expect_out "DO NOT REBOOT" "warns not to reboot"
 expect_out "6.1.0-44-marvell is in flash" "rolled back to the known-good kernel"
+expect_out "flashes the newest installed kernel again" "warns that a later update re-flashes the newest kernel"
 grep -q $'6.1.0-44-marvell\trolled-back-flash' "$TMP/logs/deployments.tsv" \
     || { echo "FAILED: rollback not recorded"; failures=$((failures + 1)); }
 
