@@ -1,0 +1,105 @@
+# Daily check for a new stable release of the kernel series (docs/procedure.md, section G).
+# Compares the newest upstream v<series>.N tag (scripts/check-updates.sh) with the newest
+# GitHub Release of this repository. When a newer one exists it opens the issue
+# "Kernel v<series>.N is available" (once: an issue with that title in any state is left alone;
+# a closed one skips the version), closes older update issues it supersedes, builds the packages for that tag with the CI build
+# (build.yml) and comments the result on the issue.
+# It never creates a tag, a release or a push, and never touches a NAS: releasing and deploying
+# stay manual (docs/procedure.md, sections F and B).
+name: Kernel update check
+
+on:
+  schedule:
+    - cron: '37 4 * * *'    # daily, 04:37 UTC
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Dry run - print the decision and the issue it would open; write and build nothing
+        type: boolean
+        default: false
+      pretend_released:
+        description: Dry run only - treat this kernel version as the newest release (e.g. 6.12.100)
+        type: string
+        default: ''
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash   # bash -eo pipefail: a failing command in a pipe fails the step
+
+concurrency:
+  group: kernel-update-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check for a newer release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    outputs:
+      tag: ${{ steps.check.outputs.tag }}
+      issue: ${{ steps.check.outputs.issue }}   # set only when this run opened the issue
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compare kernel.org with the newest GitHub Release
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          PRETEND_RELEASED: ${{ inputs.pretend_released }}
+        run: |
+          args=()
+          if [[ "$DRY_RUN" == true ]]; then args+=(--dry-run); fi
+          if [[ -n "$PRETEND_RELEASED" ]]; then args+=(--pretend-released "$PRETEND_RELEASED"); fi
+          scripts/ci.sh update-check "${args[@]}" | tee -a "$GITHUB_OUTPUT"
+
+  keepalive:
+    name: Keep the schedule enabled
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Re-enable this workflow (GitHub stops schedules after 60 days without activity)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/ci.sh keepalive
+
+  build:
+    name: Kernel packages
+    needs: check
+    if: needs.check.outputs.issue != ''
+    uses: ./.github/workflows/build.yml
+    with:
+      tag: ${{ needs.check.outputs.tag }}
+    permissions:
+      contents: read
+
+  report:
+    name: Report the build on the issue
+    needs: [check, build]
+    if: always() && needs.check.outputs.issue != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Comment the build result
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ needs.check.outputs.issue }}
+          TAG: ${{ needs.check.outputs.tag }}
+          RESULT: ${{ needs.build.result }}
+          BUILD_SUMMARY: ${{ needs.build.outputs.summary }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: scripts/ci.sh update-report "$ISSUE" "$TAG" "$RESULT"

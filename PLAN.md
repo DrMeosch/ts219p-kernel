@@ -128,12 +128,28 @@ Gives exactly Debian's patch set and security backports.
 2. Same configure/build path (`bindeb-pkg` works in Debian's tree).
 Acceptance: a package built both ways boots (L3); docs updated.
 
-## P8 [ ] Automate update detection (no automatic deploy)
-`scripts/check-updates.sh` exits 10 when a newer v6.12.N exists.
-1. Schedule on the build host (systemd timer or cron): `check-updates` → on 10:
-   `make source config build`, then notify the human with release + size.
-2. Never chain into `deploy`.
-Acceptance: a timer unit or cron line documented in docs/procedure.md, one successful run.
+## P8 [~] Automate update detection (no automatic deploy)
+A daily GitHub Actions workflow (`.github/workflows/update-check.yml`, docs/procedure.md
+section G) instead of the timer on the build host planned first: the repo has CI and GitHub
+Releases now, so the check needs no build host that stays up, the notification is an issue
+with the next steps, and it compares with the Releases, which are what the NAS installs.
+1. Daily: newest upstream v6.12.N (`scripts/check-updates.sh --against <version>`, exit 10 =
+   newer) vs. the newest kernel of `KERNEL_SERIES` among the GitHub Releases (none = update available).
+2. Newer: open the issue "Kernel v6.12.N is available" once (exact title), close older update
+   issues with a pointer; on that run only, build the tag with the CI build (`build.yml`) and
+   comment size, free bytes, module check and the run URL on the issue.
+3. Never tag, release, push or deploy. Re-enable its own workflow on every run so GitHub's
+   60-day inactivity rule does not stop the schedule.
+Acceptance: dry runs against kernel.org and the Releases API (done, see below), then one real
+scheduled or manual run that opens an issue and comments a green build.
+
+Dry runs 2026-12-15 (`scripts/ci.sh update-check --dry-run`, real kernel.org and Releases API,
+no release published yet):
+- As is: `newest upstream: v6.12.122; compared with: none` → would open "Kernel v6.12.122 is
+  available" with the tag commands for `v6.12.122-1` and the install steps; wrote nothing.
+- `--pretend-released 6.12.100`: the same issue, "newest release: v6.12.100 (pretended ...)".
+- `--pretend-released 6.12.122`: `up to date; nothing to do`.
+Left: the first real run after the merge.
 
 ## P9 [x] Test the container build
 `make container-build` (podman or docker) on the real build host.

@@ -74,7 +74,8 @@ flowchart TD
 | `scripts/prepare-recovery.sh` | TFTP-bootable images for serial-console recovery |
 | `scripts/prune.sh` | Remove old custom kernels (keeps 2 + known-good + running + held) |
 | `container/Containerfile` | Debian trixie build environment |
-| `.github/workflows/ci.yml` + `scripts/ci.sh` | GitHub Actions: `make check`, `make container-build`, package checks, job summary, artifact; GitHub Release on a `v<version>-<revision>` tag |
+| `.github/workflows/ci.yml` + `scripts/ci.sh` | GitHub Actions: `make check`, the build (reusable `build.yml`: `make container-build`, package checks, job summary, artifact); GitHub Release on a `v<version>-<revision>` tag |
+| `.github/workflows/update-check.yml` | Daily: is upstream 6.12.y newer than the newest GitHub Release? Opens one issue per version, builds it with `build.yml`, comments the result. Never tags, releases or deploys |
 | `tests/` | Offline tests; `make check` |
 
 ## 4. Design decisions
@@ -89,6 +90,7 @@ flowchart TD
 | **xz** for kernel and initramfs | Smallest images; boot cost ~1–2 s | gzip if xz ever breaks |
 | **Reproducible kernel image** (`kmake` fixes build user, host, date and version) | The same tag, config and toolchain give a byte-identical image on any host or in the container, so a size or content change always has a real cause. Date = SOURCE_DATE_EPOCH or the source commit, version = DEB_REVISION | the clock time (kernel default) |
 | **CI builds through `make container-build`** (GitHub-hosted runner, docker) | CI and a build host build the same way, in the same container; the size check in build.sh fails the job. Base config chosen by what is committed (NAS snapshot, else defconfig); a release tag fixes tag and revision. No build caches: a fresh source clone and container image cost a few minutes, and nothing stale can change the output | Local `make container-build` only |
+| **Update detection on GitHub Actions** (daily scheduled workflow, one issue per version) | Needs no build host that stays up; the issue is the notification and carries the next steps; the build on the opening run shows at once whether the new version still fits. Compares with the GitHub Releases, which are what the NAS installs. Releasing stays a manual tag | A timer on the build host (`make check-updates` exits 10) |
 | **No automatic reboot** | Reboot is the irreversible moment; a human decides | `make deploy-reboot` with two confirmations |
 | **Known-good Debian kernel stays installed** | `flash-kernel --force` can restore it without the network or a serial console, as long as the running kernel can write flash | TFTP recovery images (`make recovery`) |
 
