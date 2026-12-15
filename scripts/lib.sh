@@ -150,8 +150,13 @@ confirm() {
 
 timestamp() { date -u +%Y%m%dT%H%M%SZ; }
 
-# latest_built_release: newest out/<release>/ that actually contains a linux-image .deb.
-latest_built_release() {
-    find "$OUT_DIR" -mindepth 2 -maxdepth 2 -name 'linux-image-*_armel.deb' -printf '%h\n' 2>/dev/null \
-        | xargs -r -n1 basename | sort -uV | tail -n1
+# built_releases: the out/<release>/ names that contain a linux-image .deb, oldest first; none
+# (and success) without out/. Not the out/<release>.TOO-BIG-*/ directories build.sh moves a
+# kernel that does not fit to.
+built_releases() {
+    { find "$OUT_DIR" -mindepth 2 -maxdepth 2 -name 'linux-image-*_armel.deb' -printf '%h\n' 2>/dev/null || true; } \
+        | xargs -r -n1 basename | { grep -v '\.TOO-BIG-' || true; } | sort -uV
 }
+
+# latest_built_release: newest out/<release>/ that actually contains a linux-image .deb.
+latest_built_release() { built_releases | tail -n1; }

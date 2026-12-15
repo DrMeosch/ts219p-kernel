@@ -64,12 +64,8 @@ check_dir() {
     fi
 }
 
-# built_dirs: out/<release>/ directories that hold a linux-image .deb (not the .TOO-BIG-* ones
-# build.sh moves aside)
-built_dirs() {
-    find "$OUT_DIR" -mindepth 2 -maxdepth 2 -name 'linux-image-*_armel.deb' -printf '%h\n' 2>/dev/null \
-        | grep -v '\.TOO-BIG-' | sort -u || true
-}
+# built_dirs: out/<release>/ directories that hold a linux-image .deb
+built_dirs() { built_releases | sed "s|^|$OUT_DIR/|"; }
 
 cmd_collect() {
     local -a dirs
