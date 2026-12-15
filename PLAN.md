@@ -21,7 +21,8 @@ Status legend: `[ ]` open · `[~]` in progress · `[x]` done.
 
 ## P1 [ ] Build with the NAS's own config (`BASE_CONFIG=nas`)
 Needs: NAS on bookworm/trixie with `6.1.0-*-marvell` installed; SSH access.
-1. `make nas-state` → `config/base/config-6.1.0-*-marvell`, `nas-state/lsmod.txt`. Commit both.
+1. `make nas-state` → `config/base/config-6.1.0-*-marvell`, `nas-state/lsmod.txt`. Commit both,
+   with `nas-state/known-good-kernel.txt`; CI then builds from this base instead of defconfig.
 2. `make source config build`. Read every `WARN:` from check-fragments.
 3. If TOO BIG: `EXTRA_FRAGMENTS="90-trim"`, then docs/size-budget.md.
 4. Update the table in docs/size-budget.md.
