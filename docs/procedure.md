@@ -11,7 +11,9 @@ Prerequisite: the NAS is on Debian trixie with the bookworm `6.1.0-*-marvell` ke
    ```bash
    make deps
    ```
-   1b. Container alternative (podman or docker): `make container-build` runs source + config + build.
+   1b. Container alternative (podman or docker): `make container-build` runs source + config + build
+       (`make container-build TAG=v6.12.N` pins the release; exported settings such as
+       `EXTRA_FRAGMENTS` are passed into the container).
 2. Settings:
    ```bash
    cp config/nas.env.example config/nas.env

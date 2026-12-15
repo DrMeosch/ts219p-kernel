@@ -1,5 +1,5 @@
 # Reproducible build environment: Debian trixie with the armel cross toolchain.
-# Build:  podman build -t ts219p-kernel-builder -f container/Containerfile .
+# Build:  podman build -t ts219p-kernel-builder -f container/Containerfile container
 # Use:    make container-build   (or scripts/container.sh <make target>)
 FROM docker.io/library/debian:trixie
 
@@ -12,8 +12,9 @@ RUN apt-get update \
       openssh-client \
  && rm -rf /var/lib/apt/lists/*
 
-# Build as an unprivileged user; the repo is bind-mounted at /work.
+# Build as an unprivileged user; the repo is bind-mounted at /work. scripts/container.sh runs
+# docker as the calling user instead, so files in the repo stay theirs.
 RUN useradd -m -u 1000 builder
 USER builder
 WORKDIR /work
-ENV KBUILD_BUILD_USER=builder KBUILD_BUILD_HOST=ts219p-kernel
+# KBUILD_BUILD_USER/HOST come from kmake in scripts/lib.sh, the same as on a host build.
