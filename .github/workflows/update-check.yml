@@ -1,8 +1,8 @@
 # Daily check for a new stable release of the kernel series (docs/procedure.md, section G).
 # Compares the newest upstream v<series>.N tag (scripts/check-updates.sh) with the newest
 # GitHub Release of this repository. When a newer one exists it opens the issue
-# "Kernel v<series>.N is available" (once: an open issue with that title is left alone), closes
-# older update issues it supersedes, builds the packages for that tag with the CI build
+# "Kernel v<series>.N is available" (once: an issue with that title in any state is left alone;
+# a closed one skips the version), closes older update issues it supersedes, builds the packages for that tag with the CI build
 # (build.yml) and comments the result on the issue.
 # It never creates a tag, a release or a push, and never touches a NAS: releasing and deploying
 # stay manual (docs/procedure.md, sections F and B).
