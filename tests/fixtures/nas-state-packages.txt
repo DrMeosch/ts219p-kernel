@@ -1,0 +1,23 @@
+# Synthetic snapshot in the format of nas/collect-state.sh (structure only).
+
+### model
+QNAP TS219 family
+
+### kernel-packages
+hi  flash-kernel 3.107
+ii  initramfs-tools 0.148.4
+rc  linux-image-4.19.0-17-marvell 4.19.194-3
+rc  linux-image-4.19.0-19-marvell 4.19.232-1
+ii  linux-image-5.10.0-32-marvell 5.10.223-1
+hi  linux-image-6.1.0-50-marvell 6.1.176-1
+hi  linux-image-marvell 6.1.176-1
+ii  mtd-utils 1:2.3.0-1
+ii  u-boot-tools 2025.01-3+deb13u1
+
+### holds
+flash-kernel
+linux-image-6.1.0-50-marvell
+linux-image-marvell
+
+### lsmod
+Module                  Size  Used by

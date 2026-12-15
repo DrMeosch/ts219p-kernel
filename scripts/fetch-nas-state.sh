@@ -18,8 +18,8 @@ model="$(awk '/^### model/{getline; print; exit}' "$snap")"
 [[ "$model" == *TS219* ]] || warn "unexpected model: '$model' (this repo is for the QNAP TS219 family)"
 
 if [[ -z "$KNOWN_GOOD_KERNEL" ]]; then
-    # Newest installed Debian "marvell" kernel = the last official kernel for this box.
-    KNOWN_GOOD_KERNEL="$(awk '/^### kernel-packages/{f=1;next} /^### /{f=0} f && $1=="ii" && $2 ~ /^linux-image-[0-9].*-marvell$/ {sub("linux-image-","",$2); print $2}' "$snap" | sort -V | tail -n1)"
+    # Newest installed (held first) Debian "marvell" kernel = the last official kernel for this box.
+    KNOWN_GOOD_KERNEL="$(known_good_from_snapshot "$snap")"
     [[ -n "$KNOWN_GOOD_KERNEL" ]] || die "no installed linux-image-*-marvell found; set KNOWN_GOOD_KERNEL in config/nas.env"
 fi
 printf '%s\n' "$KNOWN_GOOD_KERNEL" > "$STATE_DIR/known-good-kernel.txt"
