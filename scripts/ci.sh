@@ -230,7 +230,7 @@ newest_release() {
     while IFS= read -r tag; do
         [[ -n "$tag" ]] || continue
         if [[ "$tag" =~ $RELEASE_TAG_RE ]]; then
-            [[ "${BASH_REMATCH[2]}" == "$KERNEL_SERIES" ]] && printf '%s %s\n' "${BASH_REMATCH[1]}" "$tag"
+            if [[ "${BASH_REMATCH[2]}" == "$KERNEL_SERIES" ]]; then printf '%s %s\n' "${BASH_REMATCH[1]}" "$tag"; fi
         else warn "release $tag is not v<kernel version>-<DEB_REVISION>; ignored"; fi
     done <<<"$tags" | sort -V | tail -n1
 }
