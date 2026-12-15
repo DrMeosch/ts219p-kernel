@@ -6,6 +6,7 @@ pkgs=(
     crossbuild-essential-armel gcc-arm-linux-gnueabi   # armel cross compiler
     build-essential bc bison flex libssl-dev libelf-dev # kernel build
     rsync kmod cpio xz-utils git                        # kernel build + packaging
+    ca-certificates                                     # git clone over https (make source)
     dpkg-dev debhelper fakeroot                         # bindeb-pkg
     u-boot-tools                                        # mkimage for the flash size check
     shellcheck                                          # make lint
