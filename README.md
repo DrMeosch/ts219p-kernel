@@ -34,7 +34,7 @@ make rollback                  # flash the known-good Debian 6.1 kernel back if 
 | Cross-build + packaging of 6.12.122 (upstream defconfig base) | done on a test host; 2,950,118-byte uImage fits (195 KB free) |
 | Container build (`make container-build`) | tested (remote docker daemon); same uImage as a host build (PLAN.md P9) |
 | GitHub CI (`make check`, container build, .deb artifacts, release on a `v<version>-<revision>` tag) | set up; see [docs/procedure.md](docs/procedure.md) section F |
-| Build from the NAS's own Debian config | NAS is on trixie; waiting for its config snapshot (`make nas-state`, PLAN.md P1) |
+| Build from the NAS's own Debian config | done: 6.12.122 from the known-good 6.1.0-50-marvell config, 2,956,054-byte uImage fits (189 KB free), all NAS modules available (PLAN.md P1); CI builds from it |
 | First boot on the NAS | not yet (PLAN.md P2) |
 | Serial/TFTP recovery | documented, untested (PLAN.md P5) |
 

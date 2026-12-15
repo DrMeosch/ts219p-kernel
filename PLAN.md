@@ -19,7 +19,7 @@ Status legend: `[ ]` open · `[~]` in progress · `[x]` done.
       failed flash → "DO NOT REBOOT" → rollback to the known-good kernel; tampered .deb refused.
 - [x] NAS-side scripts parse under dash; preflight blocks on a non-NAS machine.
 
-## P1 [ ] Build with the NAS's own config (`BASE_CONFIG=nas`)
+## P1 [x] Build with the NAS's own config (`BASE_CONFIG=nas`)
 Needs: NAS on bookworm/trixie with `6.1.0-*-marvell` installed; SSH access.
 1. `make nas-state` → `config/base/config-6.1.0-*-marvell`, `nas-state/lsmod.txt`. Commit both,
    with `nas-state/known-good-kernel.txt`; CI then builds from this base instead of defconfig.
@@ -27,6 +27,28 @@ Needs: NAS on bookworm/trixie with `6.1.0-*-marvell` installed; SSH access.
 3. If TOO BIG: `EXTRA_FRAGMENTS="90-trim"`, then docs/size-budget.md.
 4. Update the table in docs/size-budget.md.
 Acceptance: `OK: fits` with ≥ 64 KiB margin, module check OK, `required.list` OK.
+
+Done 2026-12-15. NAS snapshot (trixie, known-good `6.1.0-50-marvell` held). Committed:
+`config/base/config-6.1.0-50-marvell` (unchanged from Debian's package, source in
+config/base/README.md), `nas-state/lsmod.txt` (79 lines), `nas-state/known-good-kernel.txt`.
+- Build: `BASE_CONFIG=nas make source config build` (default tag v6.12.122, fragments 00–40,
+  no `EXTRA_FRAGMENTS`), in the builder container on an amd64 docker host (2 cores):
+  compile 71 min, 2,822 modules.
+- `make config`: `OK: 48 required options satisfied`; no `WARN:` from check-fragments.
+  olddefconfig rewrote four base values whose symbol type changed since 6.1, each to the same
+  meaning: `BASE_SMALL=0` (int) → not set (bool), `FSCACHE=m` → `y` (now a bool inside the
+  modular netfs), `CRYPTO_ARCH_HAVE_LIB_CHACHA/POLY1305=m` → `y` (hidden bools).
+- Size: `zImage 2944432 + dtb 11558 -> uImage 2956054 bytes`; 93.9% used, **189,674 bytes
+  free** (margin 65,536); `OK: fits` on the compiled and on the packaged kernel. No trimming needed.
+- Module check: `OK: all 78 modules loaded on the NAS are available`. Two are listed in
+  `config/modules-ignore.list`: `t10_pi` (built into the block layer in 6.12) and `multipath`
+  (md-multipath, gone upstream in 6.12; unused, the NAS uses RAID1).
+- Fixed on the way: `fetch-nas-state.sh` ignored held (`hi`) kernels and would have taken the
+  older 5.10 kernel's config; bindeb-pkg labelled the packages `armhf` because Debian's config
+  sets `CONFIG_VFP` (headers build failed on a missing `arm-linux-gnueabihf-gcc`, and dpkg on the
+  armel NAS would refuse the image), so build.sh now sets `KBUILD_DEBARCH=armel`.
+- Package: `linux-image-6.12.122-kirkwood_6.12.122-1_armel.deb`, DTBs flat in
+  `/usr/lib/linux-image-6.12.122-kirkwood/`, postinst runs `/etc/kernel/postinst.d`.
 
 ## P2 [ ] First hardware boot of a 6.12 kernel (L2 + L3)
 Needs: P1, P3 and P4 done, the human present, serial adapter connected (strongly advised).
