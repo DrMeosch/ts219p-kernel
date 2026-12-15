@@ -18,13 +18,20 @@ done
 case "$cmd" in
     true) exit 0 ;;
     "uname -r") echo "$FAKE_RUNNING"; exit 0 ;;
-    *dpkg-query*) cat "$FAKE_DPKG"; exit 0 ;;
+    *dpkg-query*) [ -z "$FAKE_SSH_FAIL" ] || exit 255; exec sh -c "$cmd" ;;
     "dpkg --purge "*) echo "${cmd#dpkg --purge }" > "$FAKE_PURGED"; exit 0 ;;
 esac
 echo "fake ssh: unexpected command: $cmd" >&2
 exit 99
 SSH
-chmod +x "$TMP/bin/ssh" "$TMP/bin/scp"
+# dpkg-query as documented: with no matching package it exits 1 and says so on stderr.
+cat > "$TMP/bin/dpkg-query" <<'DPKG'
+#!/bin/sh
+if [ -s "$FAKE_DPKG" ]; then cat "$FAKE_DPKG"; exit 0; fi
+echo "dpkg-query: no packages found matching linux-image-*-kirkwood" >&2
+exit 1
+DPKG
+chmod +x "$TMP/bin/ssh" "$TMP/bin/scp" "$TMP/bin/dpkg-query"
 printf 'NAS_HOST=fake-nas\nKNOWN_GOOD_KERNEL=6.1.0-99-marvell\n' > "$TMP/nas.env"
 
 pkgs="$FIX/prune-kernel-packages.txt"
@@ -70,4 +77,9 @@ purged "" "removes no held kernel"
 expect_rc 0 "no custom kernel installed" prune "$TMP/none.txt" 6.1.0-99-marvell
 expect_out "nothing to remove" "says so"
 purged "" "removes nothing"
+
+FAKE_SSH_FAIL=1 expect_rc 1 "ssh fails while listing the kernel packages" prune "$pkgs" 6.12.101-kirkwood
+expect_out "cannot list" "reports the failed listing"
+purged "" "removes nothing when the listing failed"
+unset FAKE_SSH_FAIL
 finish
