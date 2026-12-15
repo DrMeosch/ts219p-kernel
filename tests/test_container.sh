@@ -8,9 +8,13 @@ cat > "$TMP/bin/fake-engine" <<'ENGINE'
 echo "$*" >> "$FAKE_LOG"
 case "$1 $2" in
     "image inspect") [ -n "$FAKE_HAVE_IMAGE" ] ;;
-    "cp -") cat >/dev/null ;;
-    "cp -") cat >/dev/null ;;
-    "info --format") echo "${FAKE_SECURITY:-[name=seccomp,profile=builtin]}" ;;
+    "cp -") cat >"$FAKE_LOG.tar" ;;
+    "context inspect") [ -n "$FAKE_ENDPOINT" ] && echo "$FAKE_ENDPOINT" ;;
+    "info --format")
+        case "$3" in
+            *ServiceIsRemote*) [ -n "$FAKE_REMOTE" ] && echo "$FAKE_REMOTE" ;;
+            *) echo "${FAKE_SECURITY:-[name=seccomp,profile=builtin]}" ;;
+        esac ;;
     *) exit 0 ;;
 esac
 ENGINE
@@ -55,12 +59,36 @@ expect_out " -e SOURCE_DATE_EPOCH -e KBUILD_BUILD_TIMESTAMP -e KBUILD_BUILD_VERS
 
 # Remote engines: DOCKER_HOST (docker) / CONTAINER_HOST (podman) other than a unix:// socket.
 for c in "docker DOCKER_HOST=tcp://h:2376 1" "docker DOCKER_HOST=ssh://u@h 1" "podman CONTAINER_HOST=ssh://u@h 1" \
-         "docker DOCKER_HOST=unix:///run/docker.sock 0" "podman CONTAINER_HOST=unix:///run/podman.sock 0" "docker X=1 0"; do
+         "docker DOCKER_HOST=unix:///run/docker.sock 0" "podman CONTAINER_HOST=unix:///run/podman.sock 0" "docker X=1 0" \
+         "docker FAKE_ENDPOINT=ssh://u@h 1" "docker FAKE_ENDPOINT=unix:///var/run/docker.sock 0" \
+         "podman FAKE_REMOTE=true 1" "podman FAKE_REMOTE=false 0"; do
     read -r eng setting want <<< "$c"
     expect_rc 0 "$eng $setting" run_container "$eng" FAKE_HAVE_IMAGE=1 "$setting"
     got=0; if grep -q '^volume create ' "$TMP/.cmd-output"; then got=1; fi
     if [[ $got != "$want" ]]; then echo "FAILED: $eng $setting remote=$got, expected $want"; failures=$((failures + 1)); fi
 done
+
+# A context or connection decides, whatever the host variable says.
+expect_rc 0 "context endpoint is local, DOCKER_HOST stale" run_container docker FAKE_HAVE_IMAGE=1 FAKE_ENDPOINT=unix:///x DOCKER_HOST=tcp://h:2376
+if grep -q '^volume create ' "$TMP/.cmd-output"; then echo "FAILED: engine said local, went remote"; failures=$((failures + 1)); fi
+
+# A tracked file deleted from the work tree does not break the copy into the volume.
+mkdir -p "$TMP/repo/scripts" "$TMP/repo/config"
+cp "$ROOT/scripts/lib.sh" "$ROOT/scripts/container.sh" "$TMP/repo/scripts/"
+echo a > "$TMP/repo/config/gone"; echo b > "$TMP/repo/config/kept"; echo c > "$TMP/repo/config/nas.env"
+git -C "$TMP/repo" init -q
+git -C "$TMP/repo" add config/gone config/kept scripts
+rm "$TMP/repo/config/gone"
+remote_copy() {
+    env -i PATH="$PATH" HOME="$HOME" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 DOCKER_HOST=tcp://h:2376 FAKE_HAVE_IMAGE=1 \
+        FAKE_LOG="$TMP/log" CONTAINER_ENGINE="$TMP/bin/docker" OUT_DIR="$TMP/o" LOG_DIR="$TMP/l" BUILD_DIR="$TMP/b" \
+        "$TMP/repo/scripts/container.sh" build </dev/null
+    tar -tf "$TMP/log.tar"
+}
+expect_rc 0 "remote copy with a deleted tracked file" remote_copy
+expect_out "^config/kept$" "copies existing tracked files"
+expect_out "^config/nas.env$" "copies the ignored local settings"
+if grep -q 'config/gone' "$TMP/.cmd-output"; then echo "FAILED: sent a deleted file"; failures=$((failures + 1)); fi
 
 expect_rc 0 "remote docker" run_container docker FAKE_HAVE_IMAGE=1 DOCKER_HOST=tcp://h:2376 BASE_CONFIG=defconfig SOURCE_DATE_EPOCH=1 \
     OUT_DIR="$TMP/o" LOG_DIR="$TMP/l" BUILD_DIR="$TMP/b"

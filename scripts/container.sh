@@ -18,7 +18,18 @@ if ! "$engine" image inspect "$image" >/dev/null 2>&1; then
     "$engine" build -t "$image" -f "$REPO_ROOT/container/Containerfile" "$REPO_ROOT/container"
 fi
 
-if [[ "$(basename "$engine")" == podman ]]; then host="${CONTAINER_HOST:-}"; else host="${DOCKER_HOST:-}"; fi
+# The engine's effective endpoint (honours contexts and connections, not just the host variables).
+host=
+if [[ "$(basename "$engine")" == podman ]]; then
+    case "$("$engine" info --format '{{.Host.ServiceIsRemote}}' 2>/dev/null || true)" in
+        true) host=remote:// ;;
+        false) host=unix:// ;;
+        *) host="${CONTAINER_HOST:-}" ;;
+    esac
+else
+    host="$("$engine" context inspect --format '{{.Endpoints.docker.Host}}' 2>/dev/null || true)"
+    [[ -n "$host" ]] || host="${DOCKER_HOST:-}"
+fi
 remote=
 if [[ -n "$host" && "$host" != unix://* ]]; then remote=1; fi
 
@@ -60,6 +71,9 @@ for p in config/nas.env nas-state patches; do
 done
 log "copying the repo into volume $id"
 { git -C "$REPO_ROOT" ls-files -z -co --exclude-standard; if ((${#send[@]})); then printf '%s\0' "${send[@]}"; fi; } |
+    while IFS= read -r -d '' f; do
+        if [[ -e "$REPO_ROOT/$f" || -L "$REPO_ROOT/$f" ]]; then printf '%s\0' "$f"; fi
+    done |
     tar -C "$REPO_ROOT" --null --anchored --exclude=build --exclude=out --exclude=logs -T - -cf - |
     "$engine" cp - "$id:/work"
 "$engine" run --rm --user 0:0 -v "$id:/work" "$image" chown -R builder:builder /work
