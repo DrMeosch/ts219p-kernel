@@ -17,9 +17,21 @@ warn() { printf '\033[1;33mWARN:\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[1;31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }
 ok()   { printf '\033[1;32mOK:\033[0m %s\n' "$*" >&2; }
 
-# load_env: read config/nas.env (or $NAS_ENV), apply defaults for anything unset.
+# Settings read from config/nas.env. The same names set in the environment win over the file,
+# so one-off overrides work: EXTRA_FRAGMENTS="90-trim" make config build
+SETTINGS_VARS=(NAS_HOST NAS_USER NAS_SSH_OPTS KERNEL_SERIES KERNEL_TAG LOCALVERSION DEB_REVISION
+    KERNEL_GIT_URL BASE_CONFIG KNOWN_GOOD_KERNEL FRAGMENTS EXTRA_FRAGMENTS DTB_NAME DTB_SUBDIR
+    MTD_KERNEL_BYTES MTD_INITRD_BYTES SIZE_MARGIN_BYTES UIMAGE_LOAD_ADDR CROSS_COMPILE JOBS
+    REQUIRED_MOUNTS REBOOT_WAIT_SECONDS)
+
+# load_env: read config/nas.env (or $NAS_ENV), keep settings from the environment,
+# apply defaults for anything unset.
 load_env() {
-    local env_file="${NAS_ENV:-$REPO_ROOT/config/nas.env}"
+    local env_file="${NAS_ENV:-$REPO_ROOT/config/nas.env}" v
+    local -a from_env=()
+    for v in "${SETTINGS_VARS[@]}"; do
+        if [[ -v $v ]]; then from_env+=("$v=${!v}"); fi
+    done
     if [[ -f "$env_file" ]]; then
         # shellcheck disable=SC1090
         source "$env_file"
@@ -28,6 +40,9 @@ load_env() {
         # shellcheck disable=SC1091
         source "$REPO_ROOT/config/nas.env.example"
     fi
+    for v in "${from_env[@]}"; do
+        printf -v "${v%%=*}" '%s' "${v#*=}"
+    done
     : "${NAS_HOST:=nas.lan}" "${NAS_USER:=root}" "${NAS_SSH_OPTS:=}"
     : "${KERNEL_SERIES:=6.12}" "${KERNEL_TAG:=}" "${LOCALVERSION:=-kirkwood}" "${DEB_REVISION:=1}"
     : "${KERNEL_GIT_URL:=https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git}"
