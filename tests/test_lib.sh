@@ -39,4 +39,16 @@ expect_rc 0 "source commit date" ts
 expect_out "^Tue Nov 14 22:13:20 UTC 2023$" "commit date in UTC, in the kernel's own date format"
 expect_rc 0 "SOURCE_DATE_EPOCH wins" ts SOURCE_DATE_EPOCH=0
 expect_out "^Thu Jan  1 00:00:00 UTC 1970$" "SOURCE_DATE_EPOCH"
+
+# latest_built_release: newest out/<release>/ with a linux-image .deb; never a moved-aside TOO-BIG build.
+latest() { OUT_DIR="$TMP/out" bash -c 'source "$1/scripts/lib.sh"; latest_built_release' _ "$ROOT"; }
+expect_rc 0 "nothing built" latest
+if [[ -s "$TMP/.cmd-output" ]]; then echo "FAILED: nothing built gives no release"; failures=$((failures + 1)); fi
+for r in 6.12.9-kirkwood 6.12.10-kirkwood 6.12.11-kirkwood; do mkdir -p "$TMP/out/$r"; done
+touch "$TMP/out/6.12.9-kirkwood/linux-image-6.12.9-kirkwood_6.12.9-1_armel.deb" \
+      "$TMP/out/6.12.10-kirkwood/linux-image-6.12.10-kirkwood_6.12.10-1_armel.deb"
+mkdir -p "$TMP/out/6.12.10-kirkwood.TOO-BIG-20260101T000000Z"
+touch "$TMP/out/6.12.10-kirkwood.TOO-BIG-20260101T000000Z/linux-image-6.12.10-kirkwood_6.12.10-2_armel.deb"
+expect_rc 0 "newest build" latest
+expect_out "^6\.12\.10-kirkwood$" "version order; skips empty and TOO-BIG directories"
 finish
