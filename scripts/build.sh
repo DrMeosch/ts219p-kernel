@@ -56,7 +56,7 @@ shopt -u nullglob
 # linux-libc-dev from bindeb-pkg is deliberately NOT copied: it would replace Debian's.
 mv "${debs[@]}" "$out/"
 
-# Packaging relinks the kernel (new build number), so check the files that will really be
+# Packaging relinks the kernel, so check the files that will really be
 # flashed: vmlinuz + DTB from inside the .deb. This result is authoritative.
 log "flash size check on the packaged kernel"
 pk="$(mktemp -d)"
@@ -76,6 +76,7 @@ cp "$src/.config" "$out/config-$release"
     echo "release=$release"
     echo "tag=$tag"
     echo "package_version=$pkgver"
+    echo "deb_revision=$DEB_REVISION"
     echo "base_config=$BASE_CONFIG ${KNOWN_GOOD_KERNEL:-}"
     echo "fragments=$FRAGMENTS $([[ "$BASE_CONFIG" == defconfig ]] && echo 35-defconfig-extras) $EXTRA_FRAGMENTS"
     echo "patches=$(cat "$src/.ts219-patches" 2>/dev/null || echo none)"

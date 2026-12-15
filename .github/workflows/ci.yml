@@ -1,0 +1,89 @@
+# Checks, kernel packages and releases. Steps call the repo's own make targets and scripts/ci.sh,
+# so CI builds exactly the way `make container-build` does on a build host.
+# A tag v<kernel version>-<DEB_REVISION> (e.g. v6.12.122-1) builds that kernel and revision and
+# attaches the packages to a GitHub Release (docs/procedure.md, section F).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash   # bash -eo pipefail: a failing command in a pipe fails the step
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: make check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Shellcheck and offline tests
+        run: make check
+
+  build:
+    name: Kernel packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    outputs:
+      release: ${{ steps.collect.outputs.release }}
+    env:
+      # The runner has podman too; build with docker, as the calling user (scripts/container.sh).
+      CONTAINER_ENGINE: docker
+    steps:
+      - uses: actions/checkout@v7
+      - name: Settings (base config; tag, revision and series on a tag)
+        run: scripts/ci.sh settings | tee -a "$GITHUB_ENV"
+      - name: make container-build
+        run: make container-build 2>&1 | tee "$RUNNER_TEMP/build-console.log"
+      - name: Check the packages
+        id: collect
+        run: scripts/ci.sh collect "${TAG:-}" "${DEB_REVISION:-}" | tee -a "$GITHUB_OUTPUT"
+      - name: Job summary
+        if: always()
+        run: scripts/ci.sh summary "$RUNNER_TEMP/build-console.log" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.collect.outputs.release }}
+          path: ${{ steps.collect.outputs.dir }}
+          if-no-files-found: error
+          overwrite: true
+      - name: Upload the build logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-logs
+          path: logs/
+          if-no-files-found: ignore
+          overwrite: true
+
+  release:
+    name: GitHub Release
+    if: github.ref_type == 'tag'
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.build.outputs.release }}
+          path: ${{ runner.temp }}/dist
+      - name: Attach the packages to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/ci.sh publish "$GITHUB_REF_NAME" "$RUNNER_TEMP/dist"

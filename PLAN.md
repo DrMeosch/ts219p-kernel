@@ -21,7 +21,8 @@ Status legend: `[ ]` open · `[~]` in progress · `[x]` done.
 
 ## P1 [ ] Build with the NAS's own config (`BASE_CONFIG=nas`)
 Needs: NAS on bookworm/trixie with `6.1.0-*-marvell` installed; SSH access.
-1. `make nas-state` → `config/base/config-6.1.0-*-marvell`, `nas-state/lsmod.txt`. Commit both.
+1. `make nas-state` → `config/base/config-6.1.0-*-marvell`, `nas-state/lsmod.txt`. Commit both,
+   with `nas-state/known-good-kernel.txt`; CI then builds from this base instead of defconfig.
 2. `make source config build`. Read every `WARN:` from check-fragments.
 3. If TOO BIG: `EXTRA_FRAGMENTS="90-trim"`, then docs/size-budget.md.
 4. Update the table in docs/size-budget.md.
@@ -76,9 +77,48 @@ Acceptance: a package built both ways boots (L3); docs updated.
 2. Never chain into `deploy`.
 Acceptance: a timer unit or cron line documented in docs/procedure.md, one successful run.
 
-## P9 [ ] Test the container build
+## P9 [x] Test the container build
 `make container-build` (podman or docker) on the real build host.
 Acceptance: identical uImage size to a host build of the same tag and config.
+
+Done 2026-12-15 on an amd64 docker host (2 cores), v6.12.122 (default tag: newest v6.12.N),
+`BASE_CONFIG=defconfig` (no NAS config yet, P1), both with Debian trixie's gcc 14.2.0:
+- Container: image from `container/Containerfile`, `make source config build` with the docker flags
+  of `scripts/container.sh` (calling user's uid, no terminal, `BASE_CONFIG` from the environment).
+- Acceptance run, from a clean checkout of this branch without config/nas.env, against a remote
+  docker daemon over TLS on an amd64 host (2 cores); the builder image was built by `scripts/container.sh`:
+  `DOCKER_HOST=tcp://<amd64 host>:2376 DOCKER_TLS=1 DOCKER_CERT_PATH=<client certs> CONTAINER_ENGINE=docker BASE_CONFIG=defconfig make container-build TAG=v6.12.122`
+  - Exit 0 in 21 min 52 s (source clone, config, build, packaging). The repo was copied into the
+    per-checkout volume, built as the image's builder user, and out/, logs/ and build/configs/ came
+    back; the helper container and volume were gone afterwards.
+  - `OK: 48 required options satisfied`; `zImage 2947168 + dtb 11558 -> uImage 2958790 bytes`;
+    `partition 3145728 bytes: 94.0% used, 186938 bytes free (margin required: 65536)`; `OK: fits`
+    (early and packaged check agree). out/6.12.122-kirkwood/ holds the linux-image and linux-headers
+    .debs, SHA256SUMS, build-info.txt, the config and uImage-check.txt.
+  - Module check: SKIPPED (`WARN: no nas-state/lsmod.txt; skipping module comparison`), as in all
+    runs: there is no NAS lsmod snapshot yet (P1).
+  - Against the host build of the same tag and config (plain `debian:trixie`, `make deps`,
+    `make source config build`): uImage 2,958,790 bytes on both. The packaged vmlinuz and the kernel
+    config are identical; the linux-image .debs (142 modules) differ only in `changelog.Debian.gz`.
+- Host: plain `debian:trixie`, `make deps`, then `make source config build`.
+- First round: uImage 2,959,518 (container) vs 2,959,582 (host) bytes. Same config and compiler;
+  every differing byte came from the build time (version string, built-in initramfs mtimes,
+  build ID). Fixed: `kmake` now sets `KBUILD_BUILD_TIMESTAMP` (SOURCE_DATE_EPOCH or the source
+  commit date) and `KBUILD_BUILD_VERSION` (DEB_REVISION).
+- After the fix: uImage **2,958,790 bytes on both** (186,938 free), the early and the packaged size
+  check agree, `arch/arm/boot/Image` and the packaged vmlinuz are byte-identical, and both
+  linux-image .debs hold the same 341 files (142 modules) with identical content except the
+  packaging date in `changelog.Debian.gz` (written by the kernel's mkdebian).
+- Found and fixed on the way: `make deps` lacked ca-certificates (git could not clone over
+  https on a minimal Debian); container.sh always passed `-it` (fails without a terminal), ran
+  docker as uid 1000 regardless of the calling user, sent the whole repo as build context and
+  dropped TAG and settings from the environment; settings in the environment were overwritten by
+  config/nas.env, so `EXTRA_FRAGMENTS="90-trim" make config build` did nothing.
+- Added by the acceptance work: remote engine support (repo copied into a volume instead of a bind
+  mount, results copied back; detected via docker context / podman connection), forwarding of
+  SOURCE_DATE_EPOCH, KBUILD_BUILD_TIMESTAMP and KBUILD_BUILD_VERSION, and a fix for the remote copy
+  archiving files under nas-state/ and patches/ twice (tar stores the second copy as a hard link to
+  itself, which docker's extractor rejects with `Could not find the file /work in container ...`).
 
 ## P10 [ ] Optional: avoid the double flash during `dpkg -i`
 A kernel install flashes twice (initramfs post-update hook, then `zz-flash-kernel`), costing

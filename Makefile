@@ -45,7 +45,7 @@ check-updates: ; $(S)/check-updates.sh
 test:          ; tests/run.sh
 lint:          ; shellcheck -x -S warning scripts/*.sh nas/*.sh nas/hooks/* tests/*.sh
 check: lint test
-container-build: ; $(S)/container.sh source config build
+container-build: ; $(S)/container.sh $(if $(TAG),TAG=$(TAG)) source config build
 
 clean:
 	rm -rf out/ logs/*.log

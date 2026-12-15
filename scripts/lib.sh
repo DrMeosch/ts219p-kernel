@@ -17,9 +17,21 @@ warn() { printf '\033[1;33mWARN:\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[1;31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }
 ok()   { printf '\033[1;32mOK:\033[0m %s\n' "$*" >&2; }
 
-# load_env: read config/nas.env (or $NAS_ENV), apply defaults for anything unset.
+# Settings read from config/nas.env. The same names set in the environment win over the file,
+# so one-off overrides work: EXTRA_FRAGMENTS="90-trim" make config build
+SETTINGS_VARS=(NAS_HOST NAS_USER NAS_SSH_OPTS KERNEL_SERIES KERNEL_TAG LOCALVERSION DEB_REVISION
+    KERNEL_GIT_URL BASE_CONFIG KNOWN_GOOD_KERNEL FRAGMENTS EXTRA_FRAGMENTS DTB_NAME DTB_SUBDIR
+    MTD_KERNEL_BYTES MTD_INITRD_BYTES SIZE_MARGIN_BYTES UIMAGE_LOAD_ADDR CROSS_COMPILE JOBS
+    REQUIRED_MOUNTS REBOOT_WAIT_SECONDS)
+
+# load_env: read config/nas.env (or $NAS_ENV), keep settings from the environment,
+# apply defaults for anything unset.
 load_env() {
-    local env_file="${NAS_ENV:-$REPO_ROOT/config/nas.env}"
+    local env_file="${NAS_ENV:-$REPO_ROOT/config/nas.env}" v
+    local -a from_env=()
+    for v in "${SETTINGS_VARS[@]}"; do
+        if [[ -v $v ]]; then from_env+=("$v=${!v}"); fi
+    done
     if [[ -f "$env_file" ]]; then
         # shellcheck disable=SC1090
         source "$env_file"
@@ -28,6 +40,9 @@ load_env() {
         # shellcheck disable=SC1091
         source "$REPO_ROOT/config/nas.env.example"
     fi
+    for v in "${from_env[@]}"; do
+        printf -v "${v%%=*}" '%s' "${v#*=}"
+    done
     : "${NAS_HOST:=nas.lan}" "${NAS_USER:=root}" "${NAS_SSH_OPTS:=}"
     : "${KERNEL_SERIES:=6.12}" "${KERNEL_TAG:=}" "${LOCALVERSION:=-kirkwood}" "${DEB_REVISION:=1}"
     : "${KERNEL_GIT_URL:=https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git}"
@@ -69,11 +84,25 @@ current_src() {
     cat "$BUILD_DIR/current-src"
 }
 
+# build_timestamp <src>: the build date written into the kernel: SOURCE_DATE_EPOCH if set,
+# else the date of the source commit. The clock time would differ on every build (version
+# string, built-in initramfs, build ID) and with it the size of the compressed image.
+build_timestamp() {
+    local epoch="${SOURCE_DATE_EPOCH:-}"
+    [[ -n "$epoch" ]] || epoch="$(git -C "$1" log -1 --format=%ct 2>/dev/null || true)"
+    [[ -n "$epoch" ]] || return 0      # no git tree: the kernel uses the clock
+    LC_ALL=C date -u -d "@$epoch"
+}
+
 # kmake <src> <args...>: make with the cross-compile settings and a fixed LOCALVERSION.
 # LOCALVERSION= (empty, but set) stops setlocalversion from appending '+' to patched trees.
+# Fixed build user, host, date and version (#DEB_REVISION, as bindeb-pkg uses) make the same
+# tag, config and toolchain give the same image on any host or container.
 kmake() {
     local src="$1"; shift
     KBUILD_BUILD_USER=ts219p-kernel KBUILD_BUILD_HOST=builder \
+    KBUILD_BUILD_TIMESTAMP="${KBUILD_BUILD_TIMESTAMP:-$(build_timestamp "$src")}" \
+    KBUILD_BUILD_VERSION="${KBUILD_BUILD_VERSION:-${DEB_REVISION:-1}}" \
     DEBEMAIL="ts219p-kernel@localhost" DEBFULLNAME="ts219p-kernel" KDEB_CHANGELOG_DIST=trixie \
     make -C "$src" ARCH=arm CROSS_COMPILE="$CROSS_COMPILE" LOCALVERSION= -j"$JOBS" "$@"
 }
@@ -121,8 +150,13 @@ confirm() {
 
 timestamp() { date -u +%Y%m%dT%H%M%SZ; }
 
-# latest_built_release: newest out/<release>/ that actually contains a linux-image .deb.
-latest_built_release() {
-    find "$OUT_DIR" -mindepth 2 -maxdepth 2 -name 'linux-image-*_armel.deb' -printf '%h\n' 2>/dev/null \
-        | xargs -r -n1 basename | sort -uV | tail -n1
+# built_releases: the out/<release>/ names that contain a linux-image .deb, oldest first; none
+# (and success) without out/. Not the out/<release>.TOO-BIG-*/ directories build.sh moves a
+# kernel that does not fit to.
+built_releases() {
+    { find "$OUT_DIR" -mindepth 2 -maxdepth 2 -name 'linux-image-*_armel.deb' -printf '%h\n' 2>/dev/null || true; } \
+        | xargs -r -n1 basename | { grep -v '\.TOO-BIG-' || true; } | sort -uV
 }
+
+# latest_built_release: newest out/<release>/ that actually contains a linux-image .deb.
+latest_built_release() { built_releases | tail -n1; }

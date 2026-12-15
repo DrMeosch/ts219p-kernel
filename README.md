@@ -32,7 +32,9 @@ make rollback                  # flash the known-good Debian 6.1 kernel back if 
 |---|---|
 | Scripts, checks, offline tests | done; `make check` green |
 | Cross-build + packaging of 6.12.122 (upstream defconfig base) | done on a test host; 2,950,118-byte uImage fits (195 KB free) |
-| Build from the NAS's own Debian config | waiting for the NAS to reach bookworm/trixie (PLAN.md P1) |
+| Container build (`make container-build`) | tested (remote docker daemon); same uImage as a host build (PLAN.md P9) |
+| GitHub CI (`make check`, container build, .deb artifacts, release on a `v<version>-<revision>` tag) | set up; see [docs/procedure.md](docs/procedure.md) section F |
+| Build from the NAS's own Debian config | NAS is on trixie; waiting for its config snapshot (`make nas-state`, PLAN.md P1) |
 | First boot on the NAS | not yet (PLAN.md P2) |
 | Serial/TFTP recovery | documented, untested (PLAN.md P5) |
 
@@ -55,6 +57,7 @@ patches/      common/ and <series>/ patches applied by `make source`
 tests/        offline tests (`make test`), fixtures
 docs/         procedure, Debian upgrade, recovery, size budget, NAS facts, kernel history
 container/    Debian trixie build container
+.github/      CI workflow (checks, packages, releases)
 ```
 
 ## License
