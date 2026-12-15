@@ -1,0 +1,3 @@
+kirkwood-qnap: machine: QNAP TS219 family
+Using DTB: kirkwood-ts219-6282.dtb
+flash-kernel: Kernel 6.12.121-kirkwood is not the newest installed kernel. Ignoring old or unknown version 6.12.121-kirkwood (newest is 6.12.122-kirkwood).

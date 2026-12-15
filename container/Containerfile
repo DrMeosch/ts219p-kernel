@@ -1,0 +1,19 @@
+# Reproducible build environment: Debian trixie with the armel cross toolchain.
+# Build:  podman build -t ts219p-kernel-builder -f container/Containerfile .
+# Use:    make container-build   (or scripts/container.sh <make target>)
+FROM docker.io/library/debian:trixie
+
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      crossbuild-essential-armel gcc-arm-linux-gnueabi \
+      build-essential bc bison flex libssl-dev libelf-dev \
+      rsync kmod cpio xz-utils git ca-certificates \
+      dpkg-dev debhelper fakeroot u-boot-tools shellcheck make \
+      openssh-client \
+ && rm -rf /var/lib/apt/lists/*
+
+# Build as an unprivileged user; the repo is bind-mounted at /work.
+RUN useradd -m -u 1000 builder
+USER builder
+WORKDIR /work
+ENV KBUILD_BUILD_USER=builder KBUILD_BUILD_HOST=ts219p-kernel

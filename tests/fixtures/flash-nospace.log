@@ -1,0 +1,6 @@
+kirkwood-qnap: machine: QNAP TS219 family
+Using DTB: kirkwood-ts219-6282.dtb
+flash-kernel: installing version 6.12.122-kirkwood
+flash-kernel: appending /usr/lib/linux-image-6.12.122-kirkwood/kirkwood-ts219-6282.dtb to kernel
+Generating kernel u-boot image... done.
+Not enough space for kernel in MTD 'Kernel' (need 3201234 but is actually 3145728).

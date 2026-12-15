@@ -1,0 +1,65 @@
+# Kernel options the TS-219P+ needs. Checked by scripts/check-config.sh after every configure.
+# Format: <SYMBOL without CONFIG_> <allowed values separated by |>
+#   y   = must be built in (needed before the initramfs can load modules)
+#   y|m = may be a module (initramfs-tools or udev loads it)
+# A failed check blocks the build. Change this list only with a reason in the commit message.
+
+# --- Boot chain (must be built in) ---
+ARCH_MULTI_V5            y
+ARCH_MVEBU               y
+MACH_KIRKWOOD            y
+AEABI                    y
+USE_OF                   y
+ATAGS                    y
+ARM_APPENDED_DTB         y
+ARM_ATAG_DTB_COMPAT      y
+ARM_ATAG_DTB_COMPAT_CMDLINE_FROM_BOOTLOADER y
+BLK_DEV_INITRD           y
+RD_XZ                    y
+DEVTMPFS                 y
+SERIAL_8250              y
+SERIAL_8250_CONSOLE      y
+SERIAL_OF_PLATFORM       y
+KERNEL_XZ                y
+
+# --- systemd / Debian trixie userspace ---
+CGROUPS                  y
+INOTIFY_USER             y
+SIGNALFD                 y
+TIMERFD                  y
+EPOLL                    y
+FHANDLE                  y
+UNIX                     y
+TMPFS                    y
+TMPFS_POSIX_ACL          y
+SWAP                     y
+AUTOFS_FS                y|m
+
+# --- Root and data storage (SD card in USB reader, md RAID1, LVM, ext4) ---
+SCSI                     y|m
+BLK_DEV_SD               y|m
+USB_EHCI_HCD             y|m
+USB_EHCI_HCD_ORION       y|m
+USB_STORAGE              y|m
+ATA                      y|m
+SATA_MV                  y|m
+BLK_DEV_MD               y|m
+MD_RAID1                 y|m
+BLK_DEV_DM               y|m
+EXT4_FS                  y|m
+
+# --- Network ---
+MV643XX_ETH              y|m
+MVMDIO                   y|m
+MARVELL_PHY              y|m
+
+# --- SPI NOR flash: without these, flash-kernel can't write the next kernel ---
+MTD                      y|m
+MTD_CMDLINE_PARTS        y|m
+MTD_SPI_NOR              y|m
+SPI_ORION                y|m
+
+# --- Board extras (not fatal for boot, but the NAS uses them) ---
+I2C_MV64XXX              y|m
+RTC_DRV_S35390A          y|m
+ORION_WATCHDOG           y|m

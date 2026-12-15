@@ -1,0 +1,2 @@
+# Modules loaded on the NAS that a new kernel may legitimately lack.
+# One module name per line (underscores, as lsmod prints them). Add a comment why.

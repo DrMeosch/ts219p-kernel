@@ -1,0 +1,119 @@
+# PLAN: open work
+
+Items that could not be completed or verified when this repo was created (2026-12-15),
+because they need the real NAS, its final config, or hardware access. Agents: pick the lowest
+open number whose prerequisites are met, follow AGENTS.md, and update the item with what
+you found (commands and output). Tick it only when its acceptance criteria are met.
+
+Status legend: `[ ]` open · `[~]` in progress · `[x]` done.
+
+## Verified when the repo was created
+- [x] Offline tests and shellcheck (`make check`): all green.
+- [x] Cross-build of v6.12.122 for armel on Ubuntu 24.04 (gcc 13 cross), `BASE_CONFIG=defconfig`:
+      compiles in ~6 min on 2 cores; untrimmed uImage 3,654,294 bytes (too big, correctly
+      rejected); trimmed (35-defconfig-extras) 2,948,830 bytes (fits, 196,898 free).
+- [x] `bindeb-pkg` packaging and `check-modules.sh` against a sample lsmod list
+      (see the bottom of this file for results).
+- [x] flash-log parser against the real flash-kernel output from 2026-12-14.
+- [x] Deploy decision flow with a fake NAS (tests/test_deploy_flow.sh): good flash recorded;
+      failed flash → "DO NOT REBOOT" → rollback to the known-good kernel; tampered .deb refused.
+- [x] NAS-side scripts parse under dash; preflight blocks on a non-NAS machine.
+
+## P1 [ ] Build with the NAS's own config (`BASE_CONFIG=nas`)
+Needs: NAS on bookworm/trixie with `6.1.0-*-marvell` installed; SSH access.
+1. `make nas-state` → `config/base/config-6.1.0-*-marvell`, `nas-state/lsmod.txt`. Commit both.
+2. `make source config build`. Read every `WARN:` from check-fragments.
+3. If TOO BIG: `EXTRA_FRAGMENTS="90-trim"`, then docs/size-budget.md.
+4. Update the table in docs/size-budget.md.
+Acceptance: `OK: fits` with ≥ 64 KiB margin, module check OK, `required.list` OK.
+
+## P2 [ ] First hardware boot of a 6.12 kernel (L2 + L3)
+Needs: P1, P3 and P4 done, the human present, serial adapter connected (strongly advised).
+1. `make install-hooks`, `make recovery` (P5 prepared), `make deploy`, reboot, `make verify`.
+2. Check beyond verify.sh: `ethtool eth0` (1000 Mb/s), `hdparm -t` on both SATA disks,
+   `cat /sys/class/thermal/thermal_zone0/temp`, `hwclock -r`, cpufreq governor,
+   buttons/LEDs, power-off and the fan (`qcontrol` talks to QNAP's PIC on ttyS1, see P11).
+3. Let it run 24 h; check `dmesg` and `journalctl -p err`.
+Acceptance: verify.sh without FAIL, all checks above OK, row in docs/kernel-history.md.
+
+## P3 [ ] Does the held flash-kernel find DTBs in `marvell/`?
+Mostly moot: the 6.12.122 package installs DTBs flat (see results below), so the
+`00-ts219-dtb` hook is a no-op safety net. Still worth recording for future series.
+1. On the NAS: `grep -n "find\|dtb" /usr/share/flash-kernel/functions | head -50`.
+2. Record which directories `find_dtb_file` searches, and whether it recurses.
+Acceptance: answer recorded here and in ARCHITECTURE.md §4 (DTB hook row).
+
+## P4 [ ] Confirm the rollback command on the held flash-kernel
+`scripts/rollback.sh` runs `flash-kernel --force <version>`.
+1. On the NAS: `flash-kernel --help`, `man flash-kernel`; confirm `--force` exists and flashes a
+   non-newest version.
+2. While everything works, do one real rollback cycle: `make rollback` (known-good), reboot,
+   `make verify RELEASE=<known-good>`, then re-flash the newest with
+   `make rollback RELEASE=<newest>`.
+Acceptance: transcript recorded here; adjust rollback.sh if the option differs.
+
+## P5 [ ] Test the serial + TFTP recovery path
+Needs: USB-TTL adapter (3.3 V), TFTP server, `make recovery`.
+1. Follow docs/recovery.md while the NAS is healthy (boot the known-good kernel over TFTP, don't flash).
+2. Confirm: U-Boot has `tftpboot`; which env vars it needs; whether `initrd=` needs the exact
+   size or 0xc00000 works.
+Acceptance: docs/recovery.md updated with a working transcript; "untested" note removed.
+
+## P6 [x] bindeb-pkg maintainer scripts call `/etc/kernel/postinst.d`
+Checked on the 6.12.122 test package (see results at the bottom). Re-check when changing kernel series.
+
+## P7 [ ] Optional: build from Debian's trixie `linux` source instead of kernel.org
+Gives exactly Debian's patch set and security backports.
+1. Add `SOURCE=debian` to fetch-source.sh: `apt-get source linux=<trixie version>` (needs
+   trixie deb-src on the build host or in the container), unpack, use the tree with our `.config`.
+2. Same configure/build path (`bindeb-pkg` works in Debian's tree).
+Acceptance: a package built both ways boots (L3); docs updated.
+
+## P8 [ ] Automate update detection (no automatic deploy)
+`scripts/check-updates.sh` exits 10 when a newer v6.12.N exists.
+1. Schedule on the build host (systemd timer or cron): `check-updates` → on 10:
+   `make source config build`, then notify the human with release + size.
+2. Never chain into `deploy`.
+Acceptance: a timer unit or cron line documented in docs/procedure.md, one successful run.
+
+## P9 [ ] Test the container build
+`make container-build` (podman or docker) on the real build host.
+Acceptance: identical uImage size to a host build of the same tag and config.
+
+## P10 [ ] Optional: avoid the double flash during `dpkg -i`
+A kernel install flashes twice (initramfs post-update hook, then `zz-flash-kernel`), costing
+several extra minutes. Investigate a safe way to flash once; keep it if unsure.
+
+## P11 [ ] QNAP PIC (fan, buttons, power-off) under the new kernel
+The TS-219P+ fan and power button go through a PIC on ttyS1 (`qcontrol` package on Debian).
+1. Check `qcontrol` is installed and its config on the NAS; test fan speed commands on 6.1, then 6.12.
+Acceptance: fan control and power button behave the same on both kernels.
+
+## P12 [ ] Lifecycle
+- 6.12 LTS projected EOL: Dec 2028 (kernel.org). Trixie support ends around 2028 as well.
+- Before then: decide the next step (6.18 LTS if Kirkwood/ARMv5 still builds and fits,
+  or retire the hardware). Track mainline discussions about removing ARMv5/Kirkwood support.
+Acceptance: decision recorded here by mid-2028.
+
+---
+
+## Results from the creation session (2026-12-15)
+
+Filled in below by the session that created the repo.
+
+### Test build: v6.12.122, `BASE_CONFIG=defconfig`, Ubuntu 24.04 host, gcc 13.3 cross, 2 cores
+- `make config`: 48 required options satisfied; no fragment values dropped after fixing
+  `ARM_KIRKWOOD_CPUFREQ` (bool, not tristate) and leaving `EXT4_FS` to the base config.
+- Untrimmed defconfig: uImage 3,654,294 bytes, rejected by check-size (−508,566 free). Biggest
+  built-in parts: net/mac80211 + net/wireless (~770 KB), drivers/hid (~280 KB), sound (~310 KB),
+  net/dsa + drivers/net/dsa (~180 KB), MMC, ext2/FAT/cramfs.
+- Trimmed (now in 35-defconfig-extras): uImage 2,950,118 bytes from the packaged vmlinuz, 195,610 free.
+- Compile time: ~6 min full, <1 min incremental (2 cores).
+- `bindeb-pkg` needs `DPKG_FLAGS=-d` when cross-building (build-dep check wants armel libssl-dev).
+- Package: `postinst`/`postrm` run `run-parts /etc/kernel/postinst.d` / `postrm.d` with
+  `<release> /boot/vmlinuz-<release>` (P6 done). DTBs are installed **flat**:
+  `/usr/lib/linux-image-6.12.122-kirkwood/kirkwood-ts219-6282.dtb`. 142 modules.
+- Packaging relinks vmlinux (build number +1), so the zImage grew by ~100–600 bytes between the
+  early and the packaged check; build.sh now checks the packaged files.
+- Module check against a sample 17-module lsmod list: all available. The real list comes with P1.
+

@@ -1,0 +1,11 @@
+update-initramfs: Generating /boot/initrd.img-4.19.0-21-marvell
+kirkwood-qnap: machine: QNAP TS219 family
+Using DTB: kirkwood-ts219-6282.dtb
+Installing /usr/lib/linux-image-4.19.0-21-marvell/kirkwood-ts219-6282.dtb into /boot/dtbs/4.19.0-21-marvell/./kirkwood-ts219-6282.dtb
+Taking backup of kirkwood-ts219-6282.dtb.
+Installing new kirkwood-ts219-6282.dtb.
+flash-kernel: installing version 4.19.0-21-marvell
+flash-kernel: appending /usr/lib/linux-image-4.19.0-21-marvell/kirkwood-ts219-6282.dtb to kernel
+Generating kernel u-boot image... done.
+Flashing kernel (using 2067802/3145728 bytes)... done.
+Flashing initramfs (using 5957616/12582912 bytes)... done.

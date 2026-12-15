@@ -1,0 +1,14 @@
+# build trees and artifacts
+/build/
+/out/
+# per-machine settings (NAS host, SSH options) and logs, including editor/backup copies
+/config/nas.env*
+!/config/nas.env.example
+/logs/*
+!/logs/.gitkeep
+# NAS snapshots contain the NAS hostname (uname -a), mount sources, disks and package
+# versions: never commit them (state.txt is the latest copy of state-<timestamp>.txt)
+/nas-state/state*.txt
+/recovery/
+# local AI-tool settings
+/.claude/settings.local.json

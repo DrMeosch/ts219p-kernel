@@ -1,0 +1,6 @@
+kirkwood-qnap: machine: QNAP TS219 family
+Using DTB: kirkwood-ts219-6282.dtb
+flash-kernel: installing version 6.12.122-kirkwood
+Generating kernel u-boot image... done.
+Flashing kernel (using 2901234/3145728 bytes)... done.
+Flashing initramfs (using 6012345/12582912 bytes)...
