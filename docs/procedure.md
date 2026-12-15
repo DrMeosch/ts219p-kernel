@@ -89,14 +89,16 @@ EXTRA_FRAGMENTS="90-trim" make config build
 
 ## E. How often
 
-- New 6.12.y releases appear about weekly. Security-relevant ones: watch the Debian trixie
-  kernel security advisories (DSA for `linux`); they name the 6.12.y version with the fix.
+- New 6.12.y releases appear about weekly. The daily update check on GitHub (section G) opens
+  an issue for each one. Security-relevant ones: watch the Debian trixie kernel security
+  advisories (DSA for `linux`); they name the 6.12.y version with the fix.
 - Rebuild after any change in `config/` or `patches/` (bump `DEB_REVISION` for the same tag).
 
 ## F. CI builds and releases (GitHub Actions)
 
 `.github/workflows/ci.yml` runs on every pull request, every push to `main`, on demand
-(`workflow_dispatch`) and on release tags:
+(`workflow_dispatch`) and on release tags. Its build job is the reusable
+`.github/workflows/build.yml`, which the update check (section G) uses as well:
 
 | Job | What | Fails when |
 |---|---|---|
@@ -144,3 +146,44 @@ Pushing a tag is the human release action:
    (cd out/6.12.N-kirkwood && sha256sum -c SHA256SUMS)
    make deploy RELEASE=6.12.N-kirkwood
    ```
+
+## G. Update detection (GitHub Actions)
+
+`.github/workflows/update-check.yml` runs daily (04:37 UTC) and on demand. It never creates a
+tag, a release or a push and never touches the NAS; releasing (section F) and installing
+(section B) stay manual.
+
+1. **Check**: `scripts/ci.sh update-check` compares the newest upstream `v6.12.N` tag
+   (`scripts/check-updates.sh --against <version>`, the same lookup as `make check-updates`)
+   with the newest kernel among this repository's GitHub Releases (tags `v<version>-<revision>`;
+   drafts don't count). No release yet counts as "update available".
+2. **Issue**: when upstream is newer, it opens the issue **"Kernel v6.12.N is available"** with
+   the next steps: the tag commands of section F (Release) and the install commands of
+   sections B and F. While an open issue has exactly that title, later runs leave it alone, so
+   the daily runs never duplicate it. Open update issues for older versions are closed with a
+   pointer to the new one. Close the issue yourself once the kernel runs on the NAS.
+3. **Build**: only the run that opens the issue builds the packages for that tag, with the CI
+   build (`build.yml`; the tag with `DEB_REVISION` from `config/nas.env.example`), and comments
+   on the issue: build result, uImage size, free bytes against the flash partition, module
+   check and the run URL (a failed build comments too). The packages are the run's artifact;
+   the release still comes from the tag. "Re-run failed jobs" in that run builds and comments
+   again.
+
+Manual runs (Actions → Kernel update check → Run workflow, or `gh workflow run update-check.yml`):
+- `dry_run`: prints the decision and the issue it would open, in the log and the job summary;
+  opens, closes, comments and builds nothing.
+- `pretend_released` (dry run only): treat this kernel version as the newest release, e.g.
+  `-f dry_run=true -f pretend_released=6.12.100`, to see the issue a newer release would open.
+- The same check from a shell with `gh` logged in: `scripts/ci.sh update-check --dry-run`
+  (optionally `--pretend-released 6.12.100`).
+
+**The schedule must not stop silently.** GitHub disables the scheduled workflows of a public
+repository after 60 days without repository activity, and a disabled workflow does not run at
+all. Every scheduled run therefore re-enables its own workflow through the Actions API (job
+"Keep the schedule enabled", `scripts/ci.sh keepalive`, token permission `actions: write`), so
+the 60 days never run out while it runs daily. If it is disabled anyway (by hand, or because
+runs stopped for another reason), Actions shows "This scheduled workflow is disabled"; then:
+```bash
+gh workflow enable update-check.yml     # or: Actions -> Kernel update check -> Enable workflow
+gh workflow run update-check.yml        # check right away
+```
