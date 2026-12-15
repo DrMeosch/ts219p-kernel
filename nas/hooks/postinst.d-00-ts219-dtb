@@ -1,7 +1,8 @@
 #!/bin/sh
 # Installed by ts219p-kernel as /etc/kernel/postinst.d/00-ts219-dtb
-# Linux >= 6.5 installs ARM DTBs in vendor subdirectories (marvell/...). flash-kernel may only
-# look in /usr/lib/linux-image-<version>/ itself, so copy the Kirkwood DTBs up one level.
+# Linux >= 6.5 may install ARM DTBs in vendor subdirectories (marvell/...). flash-kernel 3.107
+# finds them there too (recursive find), so this is a safety net for other flash-kernel versions:
+# copy the Kirkwood DTBs up one level.
 # Runs before "initramfs-tools" (which triggers flash-kernel), hence the 00- prefix.
 # Does nothing for Debian kernels, whose DTBs are already flat.
 set -e

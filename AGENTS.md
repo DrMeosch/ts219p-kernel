@@ -22,7 +22,7 @@ Facts about the machine are in [docs/nas-facts.md](docs/nas-facts.md).
 5. **Never touch U-Boot.** No `fw_setenv`, no writes to mtd0/mtd4/mtd5, no changes to the flash
    layout. The layout is documented in docs/nas-facts.md and treated as fixed.
 6. **Never install `linux-libc-dev`** from bindeb-pkg on the NAS (it would replace Debian's).
-7. **Don't touch the NAS's data**: md RAID1 `/data`, the `storage` LVM VG.
+7. **Don't touch the NAS's data**: md RAID1 `/data`.
    No `vgreduce`, `mdadm --grow`, `fsck` or the like.
 
 ## 2. Human gates

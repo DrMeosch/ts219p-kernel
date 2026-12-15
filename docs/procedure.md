@@ -36,7 +36,7 @@ Prerequisite: the NAS is on Debian trixie with the bookworm `6.1.0-*-marvell` ke
    ```bash
    apt-mark showhold      # linux-image-marvell, linux-image-6.1.0-xx-marvell, flash-kernel
    ```
-6. Install the DTB hook on the NAS (needed for Linux ≥ 6.5 packages):
+6. Install the DTB hook on the NAS (a safety net; flash-kernel 3.107 finds DTBs in subdirectories too, PLAN.md P3):
    ```bash
    make install-hooks
    ```

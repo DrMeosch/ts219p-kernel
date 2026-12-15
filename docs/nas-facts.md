@@ -10,22 +10,27 @@ update this file when the NAS changes (and say so in CHANGELOG.md).
 | Model | QNAP TS-219P+ (device tree model "QNAP TS219 family") |
 | SoC | Marvell Kirkwood 88F6282, Feroceon 88FR131 (ARMv5TE), 1.6 GHz (`cpuinfo_max_freq` 1600000) |
 | RAM | 512 MB |
-| DTB | `kirkwood-ts219-6282.dtb` |
+| DTB | `kirkwood-ts219-6282.dtb` (88F6282 variant, picked by flash-kernel's `kirkwood-qnap` probe) |
 | Flash | 16 MiB SPI NOR on `spi0.0`, 4 KiB erase blocks |
 | Serial console | internal header, 3.3 V TTL, 115200 8N1, `ttyS0` |
 | Bays | 2 × SATA HDD, md0 RAID1 (`/data`, ext4) |
 | Root disk | SD card in a USB card reader, `/dev/sda` |
-| USB disks | USB disks in LVM VG `storage` |
+| USB disks | no USB LVM volume group (the `storage` VG listed here before no longer exists) |
+| Cooling | fanless; `qcontrol` runs with `has_fan = false`, which is correct for this unit |
 
 ## Software
 
 | Item | Value |
 |---|---|
-| Target OS | Debian 13 trixie, armel |
-| Known-good kernel | last Debian bookworm `linux-image-6.1.0-*-marvell`, held (exact version: `nas-state/known-good-kernel.txt`) |
-| flash-kernel | bookworm version, held |
-| Initramfs | initramfs-tools, `COMPRESS=xz`, `RESUME=none` |
-| Root | `/dev/mapper/debian--vg-root` (ext4) on `/dev/sda5`; `/boot` = `/dev/sda1` (243 MB, ext2/ext4) |
+| OS | Debian 13 trixie, armel (dpkg architecture `armel`) |
+| Running kernel | the known-good kernel |
+| Known-good kernel | `6.1.0-50-marvell` (Debian `6.1.176-1`, the last bookworm marvell kernel), held: dpkg status `hi` (`nas-state/known-good-kernel.txt`). Its config is `config/base/config-6.1.0-50-marvell` |
+| Other kernels | `linux-image-marvell` (meta package) held; `5.10.0-32-marvell` still installed (`ii`, `/boot/vmlinuz.old`); two 4.19 kernels removed with config left (`rc`) |
+| flash-kernel | 3.107 (bookworm), held; machine entry below |
+| Other tools | u-boot-tools 2025.01, initramfs-tools 0.148.4, mtd-utils 2.3.0 (trixie) |
+| Initramfs | initramfs-tools: `initramfs.conf` says `MODULES=most`, `COMPRESS=zstd`; `conf.d/` overrides them with `COMPRESS=xz`, `MODULES=dep`, `RESUME=none` |
+| Root | `/dev/mapper/debian--vg-root` (ext4, VG `debian-vg`, LV `root`) on `/dev/sda5`; `/boot` = `/dev/sda1` (separate file system, about 234 MB) |
+| `/boot` | `vmlinuz-<v>`, `initrd.img-<v>`, `dtbs/<v>/kirkwood-ts219-6282.dtb` with `dtb-<v>` and `dtb` symlinks (written by flash-kernel) |
 | Swap | `/swapfile`, 1 GiB, `vm.swappiness=10` |
 
 ## Flash layout (resized with qnap_mtd_resize, 2026-12-14)
@@ -55,6 +60,51 @@ bootcmd=uart1 0x68;cp.l 0xf8200000 0x800000 0x80000;cp.l 0xf8400000 0xa00000 0x2
 bootargs=console=ttyS0,115200 root=/dev/ram initrd=0xa00000,0x900000 ramdisk=34816
 ```
 
+`/etc/fw_env.config`: `/dev/mtd4 0x0000 0x1000 0x40000 1`.
+
+## flash-kernel (3.107, held)
+
+Machine entry used (from `/usr/share/flash-kernel/db/all.db`; there is no local `/etc/flash-kernel/db`):
+
+```
+Machine: QNAP TS219 family
+Kernel-Flavors: kirkwood marvell
+DTB-Id: !kirkwood-qnap
+DTB-Append-From: 3.17-rc1
+Machine-Id: 2139
+Mtd-Kernel: Kernel
+Mtd-Initrd: RootFS1
+U-Boot-Kernel-Address: 0x00008000
+Required-Packages: u-boot-tools
+Bootloader-Sets-Incorrect-Root: yes
+```
+
+What that means for a kernel package (from `/usr/share/flash-kernel/functions` 3.107):
+- **Release name**: only kernels whose release ends in `kirkwood` or `marvell` (`Kernel-Flavors`)
+  are flashed; anything else is skipped with "does not match any of the expected flavors" and exit 0.
+  This repo's `LOCALVERSION=-kirkwood` matches.
+- **Which version**: the newest installed version (`linux-version list | sort`), unless
+  `flash-kernel --force <version>` is used. A 6.12 kernel is newer than the known-good 6.1.
+- **DTB name**: `DTB-Id: !kirkwood-qnap` runs the `dtb-probe/kirkwood-qnap` script, which reads
+  the machine name from `/proc/device-tree/model` and the SoC variant from the *running* kernel
+  (SoC bus ID, PCI bridge ID or Ethernet PHY addresses): `kirkwood-ts219-6282.dtb`.
+- **DTB file**: `find /etc/flash-kernel/dtbs -name <dtb>`, then
+  `find /usr/lib/linux-image-<version> -name <dtb>`. `find` recurses, so a DTB in a
+  `marvell/` subdirectory is found as well.
+- **Kernel partition**: `DTB-Append-From: 3.17-rc1` appends the DTB to the zImage for every
+  newer kernel; `U-Boot-Kernel-Address` wraps it with `mkimage` (64-byte header); the result is
+  written to the `Kernel` partition (`Mtd-Kernel`).
+- **Initramfs partition**: `/boot/initrd.img-<version>` is written to `RootFS1` (`Mtd-Initrd`)
+  as is, padded with zeros to the full 12 MiB (no U-Boot header), which is why it takes minutes.
+
+Hooks installed on the NAS (stock Debian; no DTB hook from this repo yet):
+
+| Directory | Scripts |
+|---|---|
+| `/etc/kernel/postinst.d` | `initramfs-tools`, `unattended-upgrades`, `zz-flash-kernel` |
+| `/etc/kernel/postrm.d` | `initramfs-tools`, `zz-flash-kernel` |
+| `/etc/initramfs/post-update.d` | `flash-kernel` |
+
 ## flash-kernel output format (real, 2026-12-14)
 
 ```
@@ -67,12 +117,14 @@ Flashing kernel (using 2067802/3145728 bytes)... done.
 Flashing initramfs (using 5957616/12582912 bytes)... done.
 ```
 
-Flashing the 12 MiB initramfs partition takes several minutes. `update-initramfs -u` already
-calls flash-kernel through `/etc/initramfs/post-update.d/flash-kernel`; a kernel package install
-flashes twice (initramfs hook + `zz-flash-kernel`).
+Flashing the 12 MiB initramfs partition takes several minutes. Two hooks call flash-kernel:
+`/etc/initramfs/post-update.d/flash-kernel` after every initramfs update and
+`/etc/kernel/postinst.d/zz-flash-kernel` after a kernel install. Run by hand (`update-initramfs -u`,
+`flash-kernel --force`), flash-kernel flashes at once. Called from a package's maintainer script,
+as both hooks are during `dpkg -i`, 3.107 defers to its dpkg trigger ("deferring update (trigger
+activated)") and flashes the newest kernel once when dpkg processes triggers. Whether a kernel
+install really flashes once or twice is open (PLAN.md P10).
 
 ## Known issues on the NAS (not kernel related)
 
-- LVM VG `storage` is incomplete (a PV is missing), so one of its LVs is not activated at boot.
-  Unrelated to the kernel. **Agents: do not touch.**
 - `NetworkManager-wait-online.service` failed once after the bullseye upgrade (boot timeout; network works).

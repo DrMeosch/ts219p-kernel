@@ -338,7 +338,7 @@ Day to day, keep the box current with `apt update && apt upgrade`. Never `apt-ma
 
 ## Recovery and rollback
 
-Your data is safe throughout. `/data` (md RAID1) and the `storage` LVM VG on the USB disks are only reassembled, never rewritten, and both can be read on any Linux PC with mdadm and LVM.
+Your data is safe throughout. `/data` (md RAID1) and any LVM VG on USB disks are only reassembled, never rewritten, and both can be read on any Linux PC with mdadm and LVM.
 
 | Where it went wrong | Way back |
 | --- | --- |
