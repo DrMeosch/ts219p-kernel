@@ -18,9 +18,12 @@ expect_rc 1 "snapshot without a known-good kernel name" ci settings branch main
 expect_out "KNOWN_GOOD_KERNEL" "says what is missing"
 
 echo 6.1.0-99-marvell > "$R/nas-state/known-good-kernel.txt"
+expect_rc 1 "NAS snapshot without lsmod.txt" ci settings branch main
+expect_out "lsmod.txt" "says the module check input is missing"
+echo "Module Size" > "$R/nas-state/lsmod.txt"
 expect_rc 0 "NAS snapshot present" ci settings branch main
 expect_out "^BASE_CONFIG=nas$" "builds from the NAS config when its snapshot is committed"
-rm "$R/config/base/config-6.1.0-99-marvell" "$R/nas-state/known-good-kernel.txt"
+rm "$R/config/base/config-6.1.0-99-marvell" "$R/nas-state/known-good-kernel.txt" "$R/nas-state/lsmod.txt"
 
 # --- settings: release tags --------------------------------------------------
 expect_rc 0 "release tag" ci settings tag v6.12.122-3
@@ -87,6 +90,15 @@ expect_rc 1 "two releases" ci collect
 expect_out "expected one built release" "refuses to guess"
 rm -rf "$TMP/out/9.9.2-kirkwood"
 
+sed -i 's/^base_config=.*/base_config=nas 6.1.0-99-marvell/' "$d/build-info.txt"
+expect_rc 1 "NAS build without a module check" ci collect
+expect_out "module-check.txt" "requires the module check for NAS builds"
+echo "MISSING: foo" > "$d/module-check.txt"
+expect_rc 1 "NAS build with missing modules" ci collect
+echo "OK: all 3 modules loaded on the NAS are available" > "$d/module-check.txt"
+expect_rc 0 "NAS build with a passing module check" ci collect
+rm "$d/module-check.txt"; sed -i 's/^base_config=.*/base_config=defconfig /' "$d/build-info.txt"
+
 # --- summary -----------------------------------------------------------------------
 expect_rc 0 "summary of a good build" ci summary
 expect_out "^## Kernel $rel$" "heading names the release"
@@ -136,6 +148,8 @@ expect_rc 0 "publish again (re-run)" env GH_HAVE_RELEASE=1 PATH="$TMP/bin:$PATH"
     "$R/scripts/ci.sh" publish v9.9.1-2 "$d"
 grep -qE "^release upload v9\.9\.1-2 .* --clobber$" "$TMP/gh.log" \
     || { echo "FAILED: existing release not updated with --clobber"; cat "$TMP/gh.log"; failures=$((failures + 1)); }
+grep -qE "^release edit v9\.9\.1-2 --notes-file " "$TMP/gh.log" \
+    || { echo "FAILED: existing release notes not refreshed"; cat "$TMP/gh.log"; failures=$((failures + 1)); }
 
 : > "$TMP/gh.log"
 expect_rc 1 "publish a mismatched tag" ci publish v9.9.1-3 "$d"

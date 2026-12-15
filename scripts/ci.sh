@@ -14,6 +14,8 @@ source "$(dirname "$0")/lib.sh"
 base_config() {
     load_env
     if [[ -n "$KNOWN_GOOD_KERNEL" && -f "$BASE_DIR/config-$KNOWN_GOOD_KERNEL" ]]; then
+        [[ -f "$STATE_DIR/lsmod.txt" ]] \
+            || die "NAS config snapshot without $STATE_DIR/lsmod.txt; the module check would be skipped (commit nas-state/lsmod.txt)"
         echo nas
     elif compgen -G "$BASE_DIR/config-*" >/dev/null; then
         die "config/base has a config snapshot but none for KNOWN_GOOD_KERNEL='$KNOWN_GOOD_KERNEL' (commit nas-state/known-good-kernel.txt)"
@@ -56,6 +58,10 @@ check_dir() {
     for f in "$dir"/*.deb; do
         grep -qF "  ./$(basename "$f")" "$dir/SHA256SUMS" || die "$(basename "$f") is not in SHA256SUMS"
     done
+    if [[ "$(info "$dir/build-info.txt" base_config)" == nas* ]]; then
+        grep -q '^OK: all ' "$dir/module-check.txt" 2>/dev/null \
+            || die "$dir/module-check.txt does not say the NAS modules are all available"
+    fi
     if [[ -n "$tag" ]]; then
         [[ "$(info "$dir/build-info.txt" tag)" == "$tag" ]] \
             || die "built tag '$(info "$dir/build-info.txt" tag)' is not $tag"
@@ -150,6 +156,7 @@ cmd_publish() {
     if gh release view "$tag" >/dev/null 2>&1; then
         log "release $tag exists; replacing its files"
         gh release upload "$tag" "${files[@]}" --clobber
+        gh release edit "$tag" --notes-file "$notes"
     else
         log "creating release $tag"
         gh release create "$tag" "${files[@]}" --verify-tag --title "$tag" --notes-file "$notes"

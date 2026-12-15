@@ -30,7 +30,7 @@ Prerequisite: the NAS is on Debian trixie with the bookworm `6.1.0-*-marvell` ke
    make nas-state
    cat nas-state/known-good-kernel.txt     # e.g. 6.1.0-44-marvell
    ls config/base/
-   git add config/base nas-state/known-good-kernel.txt && git commit -m "config: base from NAS"
+   git add config/base nas-state/known-good-kernel.txt nas-state/lsmod.txt && git commit -m "config: base from NAS"
    ```
 5. **NAS**: make sure the known-good kernel and flash-kernel are held:
    ```bash
@@ -101,11 +101,11 @@ EXTRA_FRAGMENTS="90-trim" make config build
 | Job | What | Fails when |
 |---|---|---|
 | `make check` | shellcheck + offline tests | any lint or test failure |
-| Kernel packages | `make container-build` with docker on the runner, then `scripts/ci.sh collect` | config check, compile, module check or **flash size check** fails; a package, `SHA256SUMS`, `uImage-check.txt` or `build-info.txt` is missing; checksums don't verify; `linux-libc-dev` would be shipped |
+| Kernel packages | `make container-build` with docker on the runner, then `scripts/ci.sh collect` | config check, compile, module check (NAS base only; needs `nas-state/lsmod.txt`) or **flash size check** fails; a package, `SHA256SUMS`, `uImage-check.txt` or `build-info.txt` is missing; checksums don't verify; `linux-libc-dev` would be shipped |
 | GitHub Release | tag runs only: attach the packages to the release for the tag | the packages don't match the tag |
 
 - **Base config**: CI builds from the NAS's config (`BASE_CONFIG=nas`) as soon as
-  `config/base/config-<known-good>` and `nas-state/known-good-kernel.txt` are committed
+  `config/base/config-<known-good>`, `nas-state/known-good-kernel.txt` and `nas-state/lsmod.txt` are committed
   (step A.4), and from `mvebu_v5_defconfig` (`BASE_CONFIG=defconfig`) until then.
   `build-info.txt` and the job summary say which one was used.
 - **Kernel version**: untagged runs build `KERNEL_TAG` from `config/nas.env.example` (empty =
@@ -137,7 +137,7 @@ Pushing a tag is the human release action:
    git push origin v6.12.N-R
    ```
 3. Wait for the workflow run of the tag; the release appears when all three jobs are green.
-   Re-running the workflow replaces the release's files.
+   Re-running the workflow replaces the release's files and notes.
 4. Install from the release:
    ```bash
    gh release download v6.12.N-R -D out/6.12.N-kirkwood
