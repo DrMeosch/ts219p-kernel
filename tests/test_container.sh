@@ -76,18 +76,22 @@ if grep -q '^volume create ' "$TMP/.cmd-output"; then echo "FAILED: engine said 
 mkdir -p "$TMP/repo/scripts" "$TMP/repo/config"
 cp "$ROOT/scripts/lib.sh" "$ROOT/scripts/container.sh" "$TMP/repo/scripts/"
 echo a > "$TMP/repo/config/gone"; echo b > "$TMP/repo/config/kept"; echo c > "$TMP/repo/config/nas.env"
+mkdir -p "$TMP/repo/nas-state"; echo d > "$TMP/repo/nas-state/README.md"; echo e > "$TMP/repo/nas-state/lsmod.txt"
+printf 'config/nas.env\nnas-state/lsmod.txt\n' > "$TMP/repo/.gitignore"
 git -C "$TMP/repo" init -q
-git -C "$TMP/repo" add config/gone config/kept scripts
+git -C "$TMP/repo" add config/gone config/kept scripts nas-state/README.md
 rm "$TMP/repo/config/gone"
 remote_copy() {
     env -i PATH="$PATH" HOME="$HOME" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 DOCKER_HOST=tcp://h:2376 FAKE_HAVE_IMAGE=1 \
         FAKE_LOG="$TMP/log" CONTAINER_ENGINE="$TMP/bin/docker" OUT_DIR="$TMP/o" LOG_DIR="$TMP/l" BUILD_DIR="$TMP/b" \
         "$TMP/repo/scripts/container.sh" build </dev/null
-    tar -tf "$TMP/log.tar"
+    tar -tf "$TMP/log.tar" | tee "$TMP/log.tar.list"
 }
 expect_rc 0 "remote copy with a deleted tracked file" remote_copy
 expect_out "^config/kept$" "copies existing tracked files"
 expect_out "^config/nas.env$" "copies the ignored local settings"
+expect_out "^nas-state/lsmod.txt$" "copies ignored files under nas-state"
+if [[ -n "$(sort "$TMP/log.tar.list" | uniq -d)" ]]; then echo "FAILED: archive has duplicate entries"; failures=$((failures + 1)); fi
 if grep -q 'config/gone' "$TMP/.cmd-output"; then echo "FAILED: sent a deleted file"; failures=$((failures + 1)); fi
 
 expect_rc 0 "remote docker" run_container docker FAKE_HAVE_IMAGE=1 DOCKER_HOST=tcp://h:2376 BASE_CONFIG=defconfig SOURCE_DATE_EPOCH=1 \

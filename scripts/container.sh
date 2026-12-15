@@ -64,13 +64,10 @@ cleanup
 "$engine" volume create "$id" >/dev/null
 "$engine" create --name "$id" --user 0:0 -v "$id:/work" "$image" true >/dev/null
 
-# Sent: tracked and untracked-but-not-ignored files, plus the ignored local inputs.
-send=()
-for p in config/nas.env nas-state patches; do
-    if [[ -e "$REPO_ROOT/$p" ]]; then send+=("$p"); fi
-done
+# Sent: tracked and untracked-but-not-ignored files, plus the ignored local inputs (each file once).
 log "copying the repo into volume $id"
-{ git -C "$REPO_ROOT" ls-files -z -co --exclude-standard; if ((${#send[@]})); then printf '%s\0' "${send[@]}"; fi; } |
+{ git -C "$REPO_ROOT" ls-files -z -co --exclude-standard
+  git -C "$REPO_ROOT" ls-files -z -o -i --exclude-standard -- config/nas.env nas-state patches; } |
     while IFS= read -r -d '' f; do
         if [[ -e "$REPO_ROOT/$f" || -L "$REPO_ROOT/$f" ]]; then printf '%s\0' "$f"; fi
     done |
