@@ -147,7 +147,7 @@ Done 2026-12-15 on an amd64 docker host (2 cores), v6.12.122 (default tag: newes
     (early and packaged check agree). out/6.12.122-kirkwood/ holds the linux-image and linux-headers
     .debs, SHA256SUMS, build-info.txt, the config and uImage-check.txt.
   - Module check: SKIPPED (`WARN: no nas-state/lsmod.txt; skipping module comparison`), as in all
-    runs: there is no NAS lsmod snapshot yet (P1).
+    runs: there was no NAS lsmod snapshot yet (added by P1).
   - Against the host build of the same tag and config (plain `debian:trixie`, `make deps`,
     `make source config build`): uImage 2,958,790 bytes on both. The packaged vmlinuz and the kernel
     config are identical; the linux-image .debs (142 modules) differ only in `changelog.Debian.gz`.
