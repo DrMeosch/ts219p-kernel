@@ -8,6 +8,7 @@
 # a unix:// socket): a bind mount would name a path on the remote machine, so the repo is copied
 # into a per-checkout volume, built there as the image's builder user, and out/, logs/ and
 # build/configs/ are copied back. The helper container and the volume are removed afterwards.
+# NAS identity snapshots (nas-state/state*.txt) are never sent to a remote engine.
 source "$(dirname "$0")/lib.sh"
 engine="${CONTAINER_ENGINE:-$(command -v podman || command -v docker || true)}"
 [[ -n "$engine" ]] || die "need podman or docker"
@@ -71,7 +72,7 @@ log "copying the repo into volume $id"
     while IFS= read -r -d '' f; do
         if [[ -e "$REPO_ROOT/$f" || -L "$REPO_ROOT/$f" ]]; then printf '%s\0' "$f"; fi
     done |
-    tar -C "$REPO_ROOT" --null --anchored --exclude=build --exclude=out --exclude=logs -T - -cf - |
+    tar -C "$REPO_ROOT" --null --anchored --exclude=build --exclude=out --exclude=logs --exclude='nas-state/state*.txt' -T - -cf - |
     "$engine" cp - "$id:/work"
 "$engine" run --rm --user 0:0 -v "$id:/work" "$image" chown -R builder:builder /work
 
