@@ -13,8 +13,8 @@ Prerequisite: the NAS is on Debian trixie with the bookworm `6.1.0-*-marvell` ke
    ```
    1b. Container alternative (podman or docker, local or remote engine): `make container-build` runs source + config + build
        (`make container-build TAG=v6.12.N` pins the release; exported settings such as
-       `EXTRA_FRAGMENTS` are passed into the container). With a remote engine (`DOCKER_HOST` or `CONTAINER_HOST` not a
-       `unix://` socket) the repo is copied into a volume and `out/`, `logs/` and `build/configs/` are copied back.
+       `EXTRA_FRAGMENTS` are passed into the container). With a remote engine (its endpoint, from `DOCKER_HOST`, a docker context, `CONTAINER_HOST` or a podman connection, is not a
+       local `unix://` socket) the repo is copied into a volume and `out/`, `logs/` and `build/configs/` are copied back.
 2. Settings:
    ```bash
    cp config/nas.env.example config/nas.env

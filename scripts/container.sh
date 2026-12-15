@@ -4,8 +4,8 @@
 # Build-side targets only: nas-state/deploy/verify/rollback need your SSH keys; run those on the host.
 # config/nas.env applies inside the container as well; settings exported in the environment
 # (e.g. EXTRA_FRAGMENTS="90-trim") are passed in and win over it, as on the host.
-# Local engine: the repo is bind-mounted. Remote engine (DOCKER_HOST / CONTAINER_HOST other than
-# a unix:// socket): a bind mount would name a path on the remote machine, so the repo is copied
+# Local engine: the repo is bind-mounted. Remote engine (endpoint from DOCKER_HOST, docker context,
+# CONTAINER_HOST or podman connection is not a local unix:// socket): a bind mount would name a path on the remote machine, so the repo is copied
 # into a per-checkout volume, built there as the image's builder user, and out/, logs/ and
 # build/configs/ are copied back. The helper container and the volume are removed afterwards.
 # NAS identity snapshots (nas-state/state*.txt) are never sent to a remote engine.
