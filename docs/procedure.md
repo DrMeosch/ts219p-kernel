@@ -36,15 +36,11 @@ Prerequisite: the NAS is on Debian trixie with the bookworm `6.1.0-*-marvell` ke
    ```bash
    apt-mark showhold      # linux-image-marvell, linux-image-6.1.0-xx-marvell, flash-kernel
    ```
-6. Install the DTB hook on the NAS (a safety net; flash-kernel 3.107 finds DTBs in subdirectories too, PLAN.md P3):
-   ```bash
-   make install-hooks
-   ```
-7. Recovery preparation (docs/recovery.md): serial adapter, then
+6. Recovery preparation (docs/recovery.md): serial adapter, then
    ```bash
    make recovery
    ```
-8. Offline checks: `make check`.
+7. Offline checks: `make check`.
 
 ## B. Every update
 
@@ -68,7 +64,8 @@ Prerequisite: the NAS is on Debian trixie with the bookworm `6.1.0-*-marvell` ke
    ```
    (`make deploy-reboot` does steps 2 and 3 with confirmations.)
 4. Record it: add a row to `docs/kernel-history.md`; commit.
-5. Occasionally: `make prune` (keeps the 2 newest custom kernels, the running one and the known-good one).
+5. Occasionally: `make prune` (keeps the 2 newest custom kernels, the running one, the known-good one
+   and every held one).
 
 ## C. Rollback
 

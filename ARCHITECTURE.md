@@ -43,8 +43,7 @@ flowchart TD
     subgraph nas["NAS (human approval)"]
         S7 --> D1["make deploy: preflight.sh"]
         D1 --> D2["dpkg -i linux-image-*.deb"]
-        D2 --> H1["/etc/kernel/postinst.d/00-ts219-dtb<br/>(safety net: copy DTB out of marvell/ if needed)"]
-        H1 --> H2["initramfs-tools -> update-initramfs<br/>-> flash-kernel (held, bookworm)"]
+        D2 --> H2["initramfs-tools -> update-initramfs<br/>-> flash-kernel (held, bookworm)"]
         H2 --> D3{"FLASH-CHECK<br/>kernel+initramfs done?"}
         D3 -- no --> R1["make rollback<br/>(flash-kernel --force known-good)"]
         D3 -- yes --> D4[reboot] --> D5{"make verify"}
@@ -70,11 +69,10 @@ flowchart TD
 | `scripts/check-*.sh` | Pure checks (config, fragments, size, modules); unit-tested |
 | `scripts/deploy.sh` + `nas/preflight.sh` | Preflight on the NAS, `dpkg -i`, flash-log check, optional reboot |
 | `scripts/lib-flash.sh` | Parses flash-kernel output (`check_flash_log`) |
-| `nas/hooks/*` | Kernel postinst/postrm hooks installed in `/etc/kernel/` on the NAS |
 | `scripts/verify.sh` | Post-boot health check |
 | `scripts/rollback.sh` | `flash-kernel --force <known-good>` |
 | `scripts/prepare-recovery.sh` | TFTP-bootable images for serial-console recovery |
-| `scripts/prune.sh` | Remove old custom kernels (keeps 2 + known-good + running) |
+| `scripts/prune.sh` | Remove old custom kernels (keeps 2 + known-good + running + held) |
 | `container/Containerfile` | Debian trixie build environment |
 | `.github/workflows/ci.yml` + `scripts/ci.sh` | GitHub Actions: `make check`, `make container-build`, package checks, job summary, artifact; GitHub Release on a `v<version>-<revision>` tag |
 | `tests/` | Offline tests; `make check` |
@@ -87,7 +85,7 @@ flowchart TD
 | Base config = **NAS's Debian 6.1 marvell config** | Known to boot this exact machine with Debian userspace; same driver set | `BASE_CONFIG=defconfig` (`mvebu_v5_defconfig` + fragments): smaller, used for the test builds in this repo |
 | **`make bindeb-pkg`** packaging | Produces real Debian packages whose maintainer scripts run `/etc/kernel/postinst.d`, so the NAS's initramfs-tools and flash-kernel do the flashing exactly like for Debian kernels | Debian `linux` source packaging (PLAN.md item P7) |
 | **Held bookworm flash-kernel** | The only flash-kernel version known to work with this board; trixie ships no Kirkwood kernel to test against | none needed while held |
-| **DTB hook** (`00-ts219-dtb`) | Safety net only. Checked on the 6.12.122 package: `bindeb-pkg` installs ARM DTBs **flat** in `/usr/lib/linux-image-<v>/`, so the hook does nothing today. flash-kernel 3.107 would find them in `marvell/` too: it searches `/usr/lib/linux-image-<v>` with a recursive `find` (PLAN.md P3). A per-version copy avoids the global `/etc/flash-kernel/dtbs` override, which would also affect a rollback to 6.1 | `/etc/flash-kernel/dtbs/` override (not used: global) |
+| **No DTB hook**: the held flash-kernel finds the DTB itself | flash-kernel 3.107 looks for the probed `kirkwood-ts219-6282.dtb` with `find /etc/flash-kernel/dtbs`, then `find /usr/lib/linux-image-<v>`; `find` recurses, so it finds the DTB flat (where `bindeb-pkg` installs it for 6.12.122) and in `marvell/` alike. Its own postrm removes the `/boot/dtbs/<v>/` copy. A hook that copied DTBs out of `marvell/` and removed those copies again covered nothing beyond that and was dropped before it was ever installed (PLAN.md P3). If the lookup fails, flash-kernel stops before flashing and FLASH-CHECK fails | A per-version `/etc/kernel/postinst.d` hook, if a future flash-kernel stops recursing; not the `/etc/flash-kernel/dtbs/` override (global: would also affect a rollback to 6.1) |
 | **xz** for kernel and initramfs | Smallest images; boot cost ~1–2 s | gzip if xz ever breaks |
 | **Reproducible kernel image** (`kmake` fixes build user, host, date and version) | The same tag, config and toolchain give a byte-identical image on any host or in the container, so a size or content change always has a real cause. Date = SOURCE_DATE_EPOCH or the source commit, version = DEB_REVISION | the clock time (kernel default) |
 | **CI builds through `make container-build`** (GitHub-hosted runner, docker) | CI and a build host build the same way, in the same container; the size check in build.sh fails the job. Base config chosen by what is committed (NAS snapshot, else defconfig); a release tag fixes tag and revision. No build caches: a fresh source clone and container image cost a few minutes, and nothing stale can change the output | Local `make container-build` only |
@@ -101,7 +99,7 @@ flowchart TD
 | Kernel too big | `check-size.sh` at build | nothing installed | trim config |
 | Required option lost (renamed symbol) | `check-config.sh` / `check-fragments.sh` | build blocked | fix fragment |
 | Module used on NAS missing | `check-modules.sh` | build blocked (nas base) | config or `modules-ignore.list` |
-| flash-kernel can't find DTB | FLASH-CHECK (`Using DTB` missing) | flash not written or partial | `make rollback`, check hook |
+| flash-kernel can't find DTB | FLASH-CHECK (`Using DTB` or `Flashing kernel` missing) | flash not written or partial | `make rollback`; check where the package installs the DTB (PLAN.md P3) |
 | Flash write interrupted | FLASH-CHECK | flash holds a partial image | `make rollback` **before rebooting** |
 | New kernel doesn't boot | no SSH after reboot | NAS down | serial console + `make recovery` images (docs/recovery.md) |
 | New kernel boots but lacks MTD | `verify.sh` FAIL on /dev/mtd1 | can't update or roll back from Linux | serial + TFTP recovery; fix config |

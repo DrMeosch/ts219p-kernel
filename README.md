@@ -52,7 +52,7 @@ make rollback                  # flash the known-good Debian 6.1 kernel back if 
 ```
 config/       nas.env(.example), base/ (NAS config), fragments/, required.list
 scripts/      build-side and NAS-side drivers (see ARCHITECTURE.md §3)
-nas/          scripts that run on the NAS + kernel hooks installed into /etc/kernel/
+nas/          scripts that run on the NAS (state collection, preflight)
 patches/      common/ and <series>/ patches applied by `make source`
 tests/        offline tests (`make test`), fixtures
 docs/         procedure, Debian upgrade, recovery, size budget, NAS facts, kernel history
