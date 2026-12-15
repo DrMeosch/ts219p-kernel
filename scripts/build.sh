@@ -56,7 +56,7 @@ shopt -u nullglob
 # linux-libc-dev from bindeb-pkg is deliberately NOT copied: it would replace Debian's.
 mv "${debs[@]}" "$out/"
 
-# Packaging relinks the kernel (new build number), so check the files that will really be
+# Packaging relinks the kernel, so check the files that will really be
 # flashed: vmlinuz + DTB from inside the .deb. This result is authoritative.
 log "flash size check on the packaged kernel"
 pk="$(mktemp -d)"

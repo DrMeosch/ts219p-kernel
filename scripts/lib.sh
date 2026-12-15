@@ -84,11 +84,25 @@ current_src() {
     cat "$BUILD_DIR/current-src"
 }
 
+# build_timestamp <src>: the build date written into the kernel: SOURCE_DATE_EPOCH if set,
+# else the date of the source commit. The clock time would differ on every build (version
+# string, built-in initramfs, build ID) and with it the size of the compressed image.
+build_timestamp() {
+    local epoch="${SOURCE_DATE_EPOCH:-}"
+    [[ -n "$epoch" ]] || epoch="$(git -C "$1" log -1 --format=%ct 2>/dev/null || true)"
+    [[ -n "$epoch" ]] || return 0      # no git tree: the kernel uses the clock
+    LC_ALL=C date -u -d "@$epoch"
+}
+
 # kmake <src> <args...>: make with the cross-compile settings and a fixed LOCALVERSION.
 # LOCALVERSION= (empty, but set) stops setlocalversion from appending '+' to patched trees.
+# Fixed build user, host, date and version (#DEB_REVISION, as bindeb-pkg uses) make the same
+# tag, config and toolchain give the same image on any host or container.
 kmake() {
     local src="$1"; shift
     KBUILD_BUILD_USER=ts219p-kernel KBUILD_BUILD_HOST=builder \
+    KBUILD_BUILD_TIMESTAMP="${KBUILD_BUILD_TIMESTAMP:-$(build_timestamp "$src")}" \
+    KBUILD_BUILD_VERSION="${KBUILD_BUILD_VERSION:-${DEB_REVISION:-1}}" \
     DEBEMAIL="ts219p-kernel@localhost" DEBFULLNAME="ts219p-kernel" KDEB_CHANGELOG_DIST=trixie \
     make -C "$src" ARCH=arm CROSS_COMPILE="$CROSS_COMPILE" LOCALVERSION= -j"$JOBS" "$@"
 }
