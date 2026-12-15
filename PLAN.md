@@ -52,7 +52,7 @@ config/base/README.md), `nas-state/lsmod.txt` (79 lines), `nas-state/known-good-
 
 ## P2 [ ] First hardware boot of a 6.12 kernel (L2 + L3)
 Needs: P1, P3 and P4 done, the human present, serial adapter connected (strongly advised).
-1. `make install-hooks`, `make recovery` (P5 prepared), `make deploy`, reboot, `make verify`.
+1. `make recovery` (P5 prepared), `make deploy`, reboot, `make verify`.
 2. Check beyond verify.sh: `ethtool eth0` (1000 Mb/s), `hdparm -t` on both SATA disks,
    `cat /sys/class/thermal/thermal_zone0/temp`, `hwclock -r`, cpufreq governor,
    buttons/LEDs, power button and power-off (`qcontrol` talks to QNAP's PIC on ttyS1, see P11;
@@ -61,12 +61,11 @@ Needs: P1, P3 and P4 done, the human present, serial adapter connected (strongly
 3. Let it run 24 h; check `dmesg` and `journalctl -p err`.
 Acceptance: verify.sh without FAIL, all checks above OK, row in docs/kernel-history.md.
 
-## P3 [~] Does the held flash-kernel find DTBs in `marvell/`?
-Mostly moot: the 6.12.122 package installs DTBs flat (see results below), so the
-`00-ts219-dtb` hook is a no-op safety net. Still worth recording for future series.
+## P3 [x] Does the held flash-kernel find DTBs in `marvell/`?
+Yes, and the 6.12.122 package installs them flat anyway (see results below). Answer: no DTB hook.
 1. On the NAS: `grep -n "find\|dtb" /usr/share/flash-kernel/functions | head -50`.
 2. Record which directories `find_dtb_file` searches, and whether it recurses.
-Acceptance: answer recorded here and in ARCHITECTURE.md §4 (DTB hook row).
+Acceptance: answer recorded here and in ARCHITECTURE.md §4 ("No DTB hook" row).
 
 Settled by the NAS snapshot (2026-12-15): flash-kernel 3.107's `functions` on the NAS is the
 file from Debian's `flash-kernel_3.107` package. With the machine entry
@@ -78,8 +77,16 @@ file from Debian's `flash-kernel_3.107` package. With the machine entry
   `marvell/` is found; the hook is not needed for that.
 - `handle_dtb` copies it to `/boot/dtbs/<version>/` (plus `dtb-<version>` and `dtb` links), and
   `DTB-Append-From: 3.17-rc1` appends it to the zImage before `mkimage`.
-Left: ARCHITECTURE.md §4 now says so; decide whether to keep the hook at all. Confirm the probe
-under 6.12 in P2 (later installs and rollbacks run it from 6.12).
+- Removal: `handle_dtb` run from `/etc/kernel/postrm.d` removes `/boot/dtbs/<version>/<dtb>`
+  and the `dtb-<version>` and `dtb` links that point at it.
+
+Decided 2026-12-15: the `00-ts219-dtb` hook is removed (it was never installed on the NAS). Its
+postinst copied `marvell/kirkwood-*.dtb` up one level, which the recursive `find` makes
+unnecessary; its postrm only removed those copies again. Gone with it: `nas/hooks/`,
+`scripts/install-hooks.sh`, `make install-hooks`, its test and the preflight check. If a later
+flash-kernel or kernel series breaks the lookup, flash-kernel stops before flashing and
+FLASH-CHECK fails before any reboot. ARCHITECTURE.md §4 records the decision. The probe under
+6.12 is checked in P2 (later installs and rollbacks run it from 6.12).
 
 ## P4 [~] Confirm the rollback command on the held flash-kernel
 `scripts/rollback.sh` runs `flash-kernel --force <version>`.

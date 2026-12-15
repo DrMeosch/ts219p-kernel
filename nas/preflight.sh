@@ -41,9 +41,6 @@ installed "linux-image-$KG" \
 [ -d "/lib/modules/$KG" ] && good "/lib/modules/$KG present" || bad "/lib/modules/$KG missing"
 apt-mark showhold | grep -qx "linux-image-$KG" && good "known-good kernel is held" || warn "linux-image-$KG is not held"
 
-# 6.12 packages install DTBs flat, so the hook is only a safety net for other series.
-[ -x /etc/kernel/postinst.d/00-ts219-dtb ] && good "DTB hook installed" || warn "/etc/kernel/postinst.d/00-ts219-dtb missing (safety net; make install-hooks)"
-
 free_kb="$(df -Pk /boot | awk 'NR==2{print $4}')"
 [ "$free_kb" -ge 40960 ] && good "/boot has $((free_kb / 1024)) MiB free" || bad "/boot has only $((free_kb / 1024)) MiB free (need 40)"
 

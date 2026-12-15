@@ -3,7 +3,7 @@
 SHELL := /bin/bash
 S := scripts
 
-.PHONY: help deps nas-state source config build all size-report install-hooks \
+.PHONY: help deps nas-state source config build all size-report \
         deploy deploy-reboot verify rollback prune recovery check-updates test lint check container-build clean distclean
 
 help:
@@ -19,12 +19,11 @@ help:
 	@echo "  container-build  run 'source config build' inside the Debian trixie container"
 	@echo "NAS side (SSH to NAS_HOST):"
 	@echo "  nas-state        read-only snapshot of the NAS + known-good kernel config"
-	@echo "  install-hooks    install the DTB hook in /etc/kernel/ on the NAS"
 	@echo "  deploy           preflight, install the newest built kernel, flash (no reboot)"
 	@echo "  deploy-reboot    deploy, then reboot and verify"
 	@echo "  verify           post-reboot health check"
 	@echo "  rollback         flash the known-good Debian kernel back (RELEASE=... for another)"
-	@echo "  prune            remove old custom kernels from the NAS (keeps 2 + known-good)"
+	@echo "  prune            remove old custom kernels from the NAS (keeps 2 + known-good + running + held)"
 	@echo "  recovery         TFTP recovery images of the known-good kernel (RELEASE=... for another)"
 
 deps:          ; $(S)/setup-host.sh
@@ -34,7 +33,6 @@ config:        ; $(S)/configure.sh
 build:         ; $(S)/build.sh
 all: source config build
 size-report:   ; $(S)/size-report.sh
-install-hooks: ; $(S)/install-hooks.sh
 deploy:        ; $(S)/deploy.sh $(RELEASE)
 deploy-reboot: ; $(S)/deploy.sh $(RELEASE) --reboot
 verify:        ; $(S)/verify.sh $(RELEASE)
@@ -43,7 +41,7 @@ prune:         ; $(S)/prune.sh
 recovery:      ; $(S)/prepare-recovery.sh $(RELEASE)
 check-updates: ; $(S)/check-updates.sh
 test:          ; tests/run.sh
-lint:          ; shellcheck -x -S warning scripts/*.sh nas/*.sh nas/hooks/* tests/*.sh
+lint:          ; shellcheck -x -S warning scripts/*.sh nas/*.sh tests/*.sh
 check: lint test
 container-build: ; $(S)/container.sh $(if $(TAG),TAG=$(TAG)) source config build
 

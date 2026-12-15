@@ -36,7 +36,6 @@ These need **explicit approval from the human in the current conversation**, eve
 | rebooting the NAS (`deploy-reboot`, `ssh ... reboot`) | a bad kernel may not come back |
 | `make rollback` | writes SPI flash |
 | `make prune` | removes packages on the NAS |
-| `make install-hooks` | changes /etc on the NAS |
 | any other command that writes on the NAS | |
 
 `make nas-state`, `make verify` and `make recovery` are read-only on the NAS apart from

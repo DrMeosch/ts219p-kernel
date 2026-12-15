@@ -97,7 +97,7 @@ What that means for a kernel package (from `/usr/share/flash-kernel/functions` 3
 - **Initramfs partition**: `/boot/initrd.img-<version>` is written to `RootFS1` (`Mtd-Initrd`)
   as is, padded with zeros to the full 12 MiB (no U-Boot header), which is why it takes minutes.
 
-Hooks installed on the NAS (stock Debian; no DTB hook from this repo yet):
+Hooks installed on the NAS (stock Debian; this repo adds none, see PLAN.md P3):
 
 | Directory | Scripts |
 |---|---|
