@@ -43,8 +43,9 @@ expect_rc 1 "not a version" cu --against 9.9.10-1
 expect_out "is not a kernel version" "rejects it"
 expect_rc 1 "missing version" cu --against
 expect_rc 1 "unknown option" cu --newest
-expect_rc 0 "a KERNEL_TAG pin does not hide upstream" \
-    env -i PATH="$PATH" HOME="$HOME" "${settings[@]}" KERNEL_TAG=v9.9.8 "$R/scripts/check-updates.sh" --against 9.9.10
+expect_rc 10 "a KERNEL_TAG pin does not hide upstream" \
+    env -i PATH="$PATH" HOME="$HOME" "${settings[@]}" KERNEL_TAG=v9.9.8 "$R/scripts/check-updates.sh" --against 9.9.9
+expect_out "^UPDATE AVAILABLE: v9\.9\.10$" "reports the newest upstream tag, not the pin"
 
 # Local behaviour without an option: newest kernel built in out/.
 expect_rc 10 "nothing built" cu
@@ -71,7 +72,7 @@ case "$1 $2" in
     "issue list") jq -r "$(jqexpr "$@")" "$GH_ISSUES" ;;
     "issue create") cat > "$GH_LOG.create"; echo "https://github.com/fake-owner/fake-repo/issues/42" ;;
     "issue comment") cat > "$GH_LOG.comment" ;;
-    "issue close") ;;
+    "issue close") [ -z "${GH_FAIL_CLOSE:-}" ] || { echo "HTTP 502" >&2; exit 1; } ;;
     *) echo "fake gh: unexpected call: $*" >&2; exit 1 ;;
 esac
 GH
@@ -98,7 +99,7 @@ no_line() {     # no_line <regex> <description>: the last run's output has no su
 
 # --- update-check: newer upstream than the newest release, no issue for it yet -------------
 expect_rc 0 "update available" uc
-expect_out "newest release of fake-owner/fake-repo: v9\.9\.8-2$" "newest published release; drafts and other tags ignored"
+expect_out "newest release of fake-owner/fake-repo: v9\.9\.8-2$" "newest published release; drafts, other tags and other series (v9.10.1-1) ignored"
 expect_out "release nightly is not v<kernel version>-<DEB_REVISION>; ignored" "warns about a foreign tag"
 expect_out "^tag=v9\.9\.10$" "tag output"
 expect_out "^issue=42$" "issue output names the opened issue"
@@ -120,16 +121,32 @@ done
 grep -q "^Opened issue #42 " "$TMP/summary.md" || { echo "FAILED: job summary lacks the decision"; failures=$((failures + 1)); }
 
 # --- the issue for this version is already open: no duplicate, no build ---------------------
-jq '. + [{"number": 41, "title": "Kernel v9.9.10 is available"}, {"number": 44, "title": "Kernel v9.9.10 is available"}]' \
+jq '. + [{"number": 41, "state": "OPEN", "title": "Kernel v9.9.10 is available"}, {"number": 44, "state": "OPEN", "title": "Kernel v9.9.10 is available"}]' \
     "$FIX/issues-open.json" > "$TMP/issues-with-current.json"
 GH_ISSUES_FILE="$TMP/issues-with-current.json"
 expect_rc 0 "daily repeat" uc
-expect_out "issue #41 \"Kernel v9\.9\.10 is available\" is already open" "finds the open issue by its exact title"
+expect_out "issue #41 \"Kernel v9\.9\.10 is available\" exists \(open\)" "finds the open issue by its exact title"
 expect_out "^tag=v9\.9\.10$" "tag output"
 no_line "^issue=" "no issue output, so no build"
 gh_not_called "^issue create" "opens no duplicate"
 gh_called "^issue close 6 .*Superseded by #41:" "still closes older update issues, pointing to the open one"
+
+# A closed issue with the exact title skips the version: no new issue, no build, and closed
+# older update issues are not closed again.
+jq '. + [{"number": 45, "state": "CLOSED", "title": "Kernel v9.9.10 is available"}, {"number": 2, "state": "CLOSED", "title": "Kernel v9.9.1 is available"}]' \
+    "$FIX/issues-open.json" > "$TMP/issues-closed-current.json"
+GH_ISSUES_FILE="$TMP/issues-closed-current.json"
+expect_rc 0 "the issue for this version was closed" uc
+expect_out "issue #45 \"Kernel v9\.9\.10 is available\" exists \(closed\)" "finds the closed issue"
+no_line "^issue=" "no issue output, so no build"
+gh_not_called "^issue create" "opens no new issue"
+gh_not_called "^issue close 2 " "does not close a closed issue again"
 GH_ISSUES_FILE="$FIX/issues-open.json"
+
+# A failing close of a superseded issue never cancels the build.
+expect_rc 0 "closing a superseded issue fails" run_ci GH_FAIL_CLOSE=1 RUN_URL=https://example.invalid/run/1 "$R/scripts/ci.sh" update-check
+expect_out "^issue=42$" "still names the opened issue"
+expect_out "could not close issue #6" "warns"
 
 # --- dry run: decide and render, write nothing -----------------------------------------------
 expect_rc 0 "dry run" uc --dry-run

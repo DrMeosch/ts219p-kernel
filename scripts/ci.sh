@@ -208,7 +208,7 @@ cmd_publish() {
 
 # --- update detection (.github/workflows/update-check.yml) ---------------------------------
 
-# Title of the issue the update check opens for a kernel tag; one open issue per title.
+# Title of the issue the update check opens for a kernel tag; one issue (any state) per title.
 update_title() { printf 'Kernel %s is available\n' "$1"; }
 UPDATE_TITLE_RE='^Kernel v([0-9]+\.[0-9]+(\.[0-9]+)?) is available$'
 
@@ -219,16 +219,18 @@ gh_repo() {
 }
 
 # newest_release <repo>: "<kernel version> <tag>" of the newest published (not draft) GitHub
-# Release whose tag is v<kernel version>-<DEB_REVISION>; nothing when there is none. Fails when
+# Release of KERNEL_SERIES whose tag is v<kernel version>-<DEB_REVISION>; nothing when there is none. Fails when
 # the API call fails: an unreadable release list must never look like "no release yet".
 newest_release() {
     local tags tag
+    load_env
     # Explicit: errexit does not reach into the $(...) this function runs in.
     tags="$(gh api --paginate "repos/$1/releases" --jq '.[] | select(.draft | not) | .tag_name')" \
         || die "cannot read the releases of $1"
     while IFS= read -r tag; do
         [[ -n "$tag" ]] || continue
-        if [[ "$tag" =~ $RELEASE_TAG_RE ]]; then printf '%s %s\n' "${BASH_REMATCH[1]}" "$tag"
+        if [[ "$tag" =~ $RELEASE_TAG_RE ]]; then
+            [[ "${BASH_REMATCH[2]}" == "$KERNEL_SERIES" ]] && printf '%s %s\n' "${BASH_REMATCH[1]}" "$tag"
         else warn "release $tag is not v<kernel version>-<DEB_REVISION>; ignored"; fi
     done <<<"$tags" | sort -V | tail -n1
 }
@@ -269,12 +271,13 @@ update_issue_body() {
    \`\`\`
 4. Record the result in \`docs/kernel-history.md\`, then close this issue.
 
-A newer $KERNEL_SERIES.y release closes this issue and opens one for that version.
+Closing this issue, with or without a release, skips $tag: the check does not open it again.
+A newer $KERNEL_SERIES.y release closes this issue (if still open) and opens one for that version.
 EOF
 }
 
 cmd_update_check() {
-    local dry='' pretend='' existing='' repo newest released label out rc=0 tag title issues n t url pointer body
+    local dry='' pretend='' existing='' est='' st='' repo newest released label out rc=0 tag title issues n t url pointer body
     local -a older=()
     local summary="${GITHUB_STEP_SUMMARY:-/dev/null}"
     while [[ $# -gt 0 ]]; do
@@ -319,21 +322,22 @@ cmd_update_check() {
     echo "tag=$tag"
     title="$(update_title "$tag")"
 
-    # Open update issues: the one for this tag (exact title) and the older ones it supersedes.
-    issues="$(gh issue list --repo "$repo" --state open --limit 1000 --json number,title \
-        --jq '.[] | "\(.number)\t\(.title)"')"
-    while IFS=$'\t' read -r n t; do
+    # Update issues in any state: the one for this tag (exact title; a closed one counts, it skips
+    # the version) and the open older ones it supersedes.
+    issues="$(gh issue list --repo "$repo" --state all --limit 1000 --json number,state,title \
+        --jq '.[] | "\(.number)\t\(.state)\t\(.title)"')"
+    while IFS=$'\t' read -r n st t; do
         [[ -n "$n" ]] || continue
         if [[ "$t" == "$title" ]]; then
-            if [[ -z "$existing" || "$n" -lt "$existing" ]]; then existing="$n"; fi
-        elif [[ "$t" =~ $UPDATE_TITLE_RE ]] && version_newer "${tag#v}" "${BASH_REMATCH[1]}"; then
+            if [[ -z "$existing" || "$n" -lt "$existing" ]]; then existing="$n"; est="${st,,}"; fi
+        elif [[ "$st" == OPEN && "$t" =~ $UPDATE_TITLE_RE ]] && version_newer "${tag#v}" "${BASH_REMATCH[1]}"; then
             older+=("$n")
         fi
     done <<<"$issues"
 
     if [[ -n "$existing" ]]; then
-        ok "issue #$existing \"$title\" is already open; nothing to open or build"
-        echo "Issue #$existing \"$title\" is already open; nothing to open or build." >> "$summary"
+        ok "issue #$existing \"$title\" exists ($est); nothing to open or build"
+        echo "Issue #$existing \"$title\" exists ($est); nothing to open or build." >> "$summary"
         pointer="#$existing"
     else
         body="$(update_issue_body "$repo" "$tag" "$label" "${RUN_URL:-}")"
@@ -357,9 +361,13 @@ cmd_update_check() {
             log "dry run: would close issue #$n (superseded by $pointer)"
             echo "Dry run: would close issue #$n (superseded by $pointer)." >> "$summary"
         else
-            gh issue close "$n" --repo "$repo" --comment "Superseded by $pointer: $tag is available." >/dev/null
-            ok "closed issue #$n (superseded by $pointer)"
-            echo "Closed issue #$n (superseded by $pointer)." >> "$summary"
+            if gh issue close "$n" --repo "$repo" --comment "Superseded by $pointer: $tag is available." >/dev/null; then
+                ok "closed issue #$n (superseded by $pointer)"
+                echo "Closed issue #$n (superseded by $pointer)." >> "$summary"
+            else
+                warn "could not close issue #$n; close it by hand"
+                echo "Could not close issue #$n (superseded by $pointer); close it by hand." >> "$summary"
+            fi
         fi
     done
 }
@@ -372,8 +380,8 @@ cmd_update_report() {
     body="$(
         case "$result" in
             success) echo "The packages for **$tag** built and passed the flash size and module checks." ;;
-            failure) echo "The build of **$tag** **failed**; nothing deployable was produced. Fix the cause on \`main\` before tagging; \"Re-run failed jobs\" in the run builds it again." ;;
-            *)       echo "The build of **$tag** did not finish ($result). \"Re-run failed jobs\" in the run builds it again." ;;
+            failure) echo "The build of **$tag** **failed**; nothing deployable was produced. Fix the cause on \`main\` before tagging; the push build of \`main\` checks the fix. \"Re-run failed jobs\" only helps for a transient failure (runner or network): it rebuilds the same commit." ;;
+            *)       echo "The build of **$tag** did not finish ($result). If the cause was transient (runner or network), \"Re-run failed jobs\" in the run builds it again." ;;
         esac
         echo
         if [[ -n "${BUILD_SUMMARY:-}" ]]; then printf '%s\n' "$BUILD_SUMMARY"

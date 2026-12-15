@@ -127,7 +127,7 @@ section G) instead of the timer on the build host planned first: the repo has CI
 Releases now, so the check needs no build host that stays up, the notification is an issue
 with the next steps, and it compares with the Releases, which are what the NAS installs.
 1. Daily: newest upstream v6.12.N (`scripts/check-updates.sh --against <version>`, exit 10 =
-   newer) vs. the newest kernel among the GitHub Releases (none = update available).
+   newer) vs. the newest kernel of `KERNEL_SERIES` among the GitHub Releases (none = update available).
 2. Newer: open the issue "Kernel v6.12.N is available" once (exact title), close older update
    issues with a pointer; on that run only, build the tag with the CI build (`build.yml`) and
    comment size, free bytes, module check and the run URL on the issue.

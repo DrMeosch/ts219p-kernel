@@ -155,19 +155,22 @@ tag, a release or a push and never touches the NAS; releasing (section F) and in
 
 1. **Check**: `scripts/ci.sh update-check` compares the newest upstream `v6.12.N` tag
    (`scripts/check-updates.sh --against <version>`, the same lookup as `make check-updates`)
-   with the newest kernel among this repository's GitHub Releases (tags `v<version>-<revision>`;
-   drafts don't count). No release yet counts as "update available".
+   with the newest kernel of the same series (`KERNEL_SERIES`) among this repository's GitHub
+   Releases (tags `v<version>-<revision>`; drafts and other series don't count). No release yet counts as "update available".
 2. **Issue**: when upstream is newer, it opens the issue **"Kernel v6.12.N is available"** with
    the next steps: the tag commands of section F (Release) and the install commands of
-   sections B and F. While an open issue has exactly that title, later runs leave it alone, so
-   the daily runs never duplicate it. Open update issues for older versions are closed with a
-   pointer to the new one. Close the issue yourself once the kernel runs on the NAS.
+   sections B and F. While an issue in any state has exactly that title, later runs leave it alone, so
+   the daily runs never duplicate it. Closing an update issue, with or without a release, skips
+   that version; reopening it does not trigger a build by itself. Open update issues for older
+   versions are closed with a pointer to the new one (a failed close is only a warning). Close
+   the issue yourself once the kernel runs on the NAS.
 3. **Build**: only the run that opens the issue builds the packages for that tag, with the CI
    build (`build.yml`; the tag with `DEB_REVISION` from `config/nas.env.example`), and comments
    on the issue: build result, uImage size, free bytes against the flash partition, module
    check and the run URL (a failed build comments too). The packages are the run's artifact;
-   the release still comes from the tag. "Re-run failed jobs" in that run builds and comments
-   again.
+   the release still comes from the tag. "Re-run failed jobs" in that run rebuilds the same
+   commit, so it only helps for transient failures (runner or network); a fix pushed to `main`
+   is checked by the push build of `ci.yml`.
 
 Manual runs (Actions → Kernel update check → Run workflow, or `gh workflow run update-check.yml`):
 - `dry_run`: prints the decision and the issue it would open, in the log and the job summary;
