@@ -76,9 +76,28 @@ Acceptance: a package built both ways boots (L3); docs updated.
 2. Never chain into `deploy`.
 Acceptance: a timer unit or cron line documented in docs/procedure.md, one successful run.
 
-## P9 [ ] Test the container build
+## P9 [x] Test the container build
 `make container-build` (podman or docker) on the real build host.
 Acceptance: identical uImage size to a host build of the same tag and config.
+
+Done 2026-12-15 on an amd64 docker host (2 cores), v6.12.122 (default tag: newest v6.12.N),
+`BASE_CONFIG=defconfig` (no NAS config yet, P1), both with Debian trixie's gcc 14.2.0:
+- Container: image from `container/Containerfile`, `make source config build` run the way
+  `scripts/container.sh` runs docker (calling user's uid, no terminal, `BASE_CONFIG` from the environment).
+- Host: plain `debian:trixie`, `make deps`, then `make source config build`.
+- First round: uImage 2,959,518 (container) vs 2,959,582 (host) bytes. Same config and compiler;
+  every differing byte came from the build time (version string, built-in initramfs mtimes,
+  build ID). Fixed: `kmake` now sets `KBUILD_BUILD_TIMESTAMP` (SOURCE_DATE_EPOCH or the source
+  commit date) and `KBUILD_BUILD_VERSION` (DEB_REVISION).
+- After the fix: uImage **2,958,790 bytes on both** (186,938 free), the early and the packaged size
+  check agree, `arch/arm/boot/Image` and the packaged vmlinuz are byte-identical, and both
+  linux-image .debs hold the same 341 files (142 modules) with identical content except the
+  packaging date in `changelog.Debian.gz` (written by the kernel's mkdebian).
+- Found and fixed on the way: `make deps` lacked ca-certificates (git could not clone over
+  https on a minimal Debian); container.sh always passed `-it` (fails without a terminal), ran
+  docker as uid 1000 regardless of the calling user, sent the whole repo as build context and
+  dropped TAG and settings from the environment; settings in the environment were overwritten by
+  config/nas.env, so `EXTRA_FRAGMENTS="90-trim" make config build` did nothing.
 
 ## P10 [ ] Optional: avoid the double flash during `dpkg -i`
 A kernel install flashes twice (initramfs post-update hook, then `zz-flash-kernel`), costing

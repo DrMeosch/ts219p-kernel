@@ -88,6 +88,7 @@ flowchart TD
 | **Held bookworm flash-kernel** | The only flash-kernel version known to work with this board; trixie ships no Kirkwood kernel to test against | none needed while held |
 | **DTB hook** (`00-ts219-dtb`) | Safety net only. Checked on the 6.12.122 package: `bindeb-pkg` installs ARM DTBs **flat** in `/usr/lib/linux-image-<v>/`, where flash-kernel looks, so the hook does nothing today. It matters only if a future series installs them in `marvell/`. A per-version copy avoids the global `/etc/flash-kernel/dtbs` override, which would also affect a rollback to 6.1 | `/etc/flash-kernel/dtbs/` override (not used: global) |
 | **xz** for kernel and initramfs | Smallest images; boot cost ~1–2 s | gzip if xz ever breaks |
+| **Reproducible kernel image** (`kmake` fixes build user, host, date and version) | The same tag, config and toolchain give a byte-identical image on any host or in the container, so a size or content change always has a real cause. Date = SOURCE_DATE_EPOCH or the source commit, version = DEB_REVISION | the clock time (kernel default) |
 | **No automatic reboot** | Reboot is the irreversible moment; a human decides | `make deploy-reboot` with two confirmations |
 | **Known-good Debian kernel stays installed** | `flash-kernel --force` can restore it without the network or a serial console, as long as the running kernel can write flash | TFTP recovery images (`make recovery`) |
 

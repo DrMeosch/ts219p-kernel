@@ -12,6 +12,7 @@ counts; modules live on the root filesystem and their size doesn't matter for fl
 | 6.1.0-9-marvell (Debian bookworm) | Debian marvell | Debian default | ~2,678,784 (vmlinuz, per qnap_mtd_resize README) | ~465,000 |
 | 6.12.122-kirkwood (this repo, test build 2026-12-15) | `mvebu_v5_defconfig` + fragments 00–40 + 35 (untrimmed) | xz | 3,654,294 | **−508,566 (too big)** |
 | 6.12.122-kirkwood (this repo, test build 2026-12-15) | same + trimming in 35-defconfig-extras, checked on the packaged vmlinuz | xz | 2,950,118 | 195,610 |
+| 6.12.122-kirkwood (container and host build, 2026-12-15, PLAN.md P9) | same; Debian trixie gcc 14.2.0 (rows above: Ubuntu 24.04 gcc 13.3) | xz | 2,958,790 | 186,938 |
 | 6.12.y with the NAS's Debian 6.1 config | `BASE_CONFIG=nas` | xz | **not measured yet** (PLAN.md P1) | |
 
 ## How to trim
