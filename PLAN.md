@@ -76,14 +76,17 @@ Acceptance: a package built both ways boots (L3); docs updated.
 2. Never chain into `deploy`.
 Acceptance: a timer unit or cron line documented in docs/procedure.md, one successful run.
 
-## P9 [x] Test the container build
+## P9 [~] Test the container build
 `make container-build` (podman or docker) on the real build host.
 Acceptance: identical uImage size to a host build of the same tag and config.
 
 Done 2026-12-15 on an amd64 docker host (2 cores), v6.12.122 (default tag: newest v6.12.N),
 `BASE_CONFIG=defconfig` (no NAS config yet, P1), both with Debian trixie's gcc 14.2.0:
-- Container: image from `container/Containerfile`, `make source config build` run the way
-  `scripts/container.sh` runs docker (calling user's uid, no terminal, `BASE_CONFIG` from the environment).
+- Container: image from `container/Containerfile`, `make source config build` with the docker flags
+  of `scripts/container.sh` (calling user's uid, no terminal, `BASE_CONFIG` from the environment).
+- Acceptance run of `make container-build` against a remote daemon pending (`BASE_CONFIG=defconfig`
+  from the environment, remote docker daemon on an amd64 host, 2 cores); results recorded here when measured.
+- The module check was skipped in all runs: there is no NAS lsmod snapshot yet (P1).
 - Host: plain `debian:trixie`, `make deps`, then `make source config build`.
 - First round: uImage 2,959,518 (container) vs 2,959,582 (host) bytes. Same config and compiler;
   every differing byte came from the build time (version string, built-in initramfs mtimes,

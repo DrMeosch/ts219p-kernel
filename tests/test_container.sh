@@ -8,6 +8,8 @@ cat > "$TMP/bin/fake-engine" <<'ENGINE'
 echo "$*" >> "$FAKE_LOG"
 case "$1 $2" in
     "image inspect") [ -n "$FAKE_HAVE_IMAGE" ] ;;
+    "cp -") cat >/dev/null ;;
+    "cp -") cat >/dev/null ;;
     "info --format") echo "${FAKE_SECURITY:-[name=seccomp,profile=builtin]}" ;;
     *) exit 0 ;;
 esac
@@ -19,7 +21,7 @@ ln -s fake-engine "$TMP/bin/podman"
 run_container() {   # run_container <engine> [VAR=value...]: runs it without a terminal
     local engine="$1"; shift
     : > "$TMP/log"
-    env -u EXTRA_FRAGMENTS -u BASE_CONFIG "$@" FAKE_LOG="$TMP/log" CONTAINER_ENGINE="$TMP/bin/$engine" \
+    env -i PATH="$PATH" HOME="$HOME" "$@" FAKE_LOG="$TMP/log" CONTAINER_ENGINE="$TMP/bin/$engine" \
         "$ROOT/scripts/container.sh" source config build </dev/null
     cat "$TMP/log"
 }
@@ -47,4 +49,31 @@ mkdir -p "$TMP/no-engine"
 ln -s "$(command -v dirname)" "$TMP/no-engine/dirname"
 expect_rc 1 "no engine" env PATH="$TMP/no-engine" CONTAINER_ENGINE= "$BASH" "$ROOT/scripts/container.sh" build
 expect_out "need podman or docker" "says what is missing"
+
+expect_rc 0 "build date settings" run_container docker FAKE_HAVE_IMAGE=1 SOURCE_DATE_EPOCH=1 KBUILD_BUILD_TIMESTAMP=x KBUILD_BUILD_VERSION=7
+expect_out " -e SOURCE_DATE_EPOCH -e KBUILD_BUILD_TIMESTAMP -e KBUILD_BUILD_VERSION -v " "passes the build date settings"
+
+# Remote engines: DOCKER_HOST (docker) / CONTAINER_HOST (podman) other than a unix:// socket.
+for c in "docker DOCKER_HOST=tcp://h:2376 1" "docker DOCKER_HOST=ssh://u@h 1" "podman CONTAINER_HOST=ssh://u@h 1" \
+         "docker DOCKER_HOST=unix:///run/docker.sock 0" "podman CONTAINER_HOST=unix:///run/podman.sock 0" "docker X=1 0"; do
+    read -r eng setting want <<< "$c"
+    expect_rc 0 "$eng $setting" run_container "$eng" FAKE_HAVE_IMAGE=1 "$setting"
+    got=0; if grep -q '^volume create ' "$TMP/.cmd-output"; then got=1; fi
+    if [[ $got != "$want" ]]; then echo "FAILED: $eng $setting remote=$got, expected $want"; failures=$((failures + 1)); fi
+done
+
+expect_rc 0 "remote docker" run_container docker FAKE_HAVE_IMAGE=1 DOCKER_HOST=tcp://h:2376 BASE_CONFIG=defconfig SOURCE_DATE_EPOCH=1 \
+    OUT_DIR="$TMP/o" LOG_DIR="$TMP/l" BUILD_DIR="$TMP/b"
+expect_out "^volume create ts219p-kernel-[0-9]+$" "creates a volume"
+expect_out "^create --name ts219p-kernel-[0-9]+ --user 0:0 -v ts219p-kernel-[0-9]+:/work ts219p-kernel-builder true$" "creates the helper container"
+expect_out "^cp - ts219p-kernel-[0-9]+:/work$" "copies the repo in"
+expect_out "^run --rm --user 0:0 -v ts219p-kernel-[0-9]+:/work ts219p-kernel-builder chown -R builder:builder /work$" "hands the files to builder"
+expect_out "^run --rm -e BASE_CONFIG -e SOURCE_DATE_EPOCH -v ts219p-kernel-[0-9]+:/work -w /work ts219p-kernel-builder make source config build$" "builds as the image user, settings forwarded"
+expect_out "^cp ts219p-kernel-[0-9]+:/work/out/\. $TMP/o$" "copies out/ back"
+expect_out "^cp ts219p-kernel-[0-9]+:/work/logs/\. $TMP/l$" "copies logs/ back"
+expect_out "^cp ts219p-kernel-[0-9]+:/work/build/configs/\. $TMP/b/configs$" "copies build/configs back"
+expect_out "^volume rm -f ts219p-kernel-[0-9]+$" "removes the volume"
+if grep -q -- "$ROOT:/work" "$TMP/.cmd-output" || grep -q -- '--user [1-9]' "$TMP/.cmd-output"; then
+    echo "FAILED: remote path bind-mounts the repo or runs as the caller"; failures=$((failures + 1))
+fi
 finish

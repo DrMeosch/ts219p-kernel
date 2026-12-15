@@ -31,6 +31,7 @@ mkdir -p "$TMP/src"
 expect_rc 0 "no git tree" ts
 if [[ -s "$TMP/.cmd-output" ]]; then echo "FAILED: no git tree gives no timestamp"; failures=$((failures + 1)); fi
 
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 git -C "$TMP/src" init -q
 GIT_COMMITTER_DATE="@1700000000 +0100" git -C "$TMP/src" -c user.name=t -c user.email=t@t \
     commit -q --allow-empty -m tag
