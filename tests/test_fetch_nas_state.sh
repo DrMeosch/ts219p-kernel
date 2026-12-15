@@ -26,8 +26,8 @@ grep -v -e '^hi  linux-image-6' -e '^ii  linux-image-5' "$snap" > "$TMP/removed-
 expect_rc 0 "only removed kernels (rc)" kg "$TMP/removed-only.txt"
 if [[ -s "$TMP/.cmd-output" ]]; then echo "FAILED: removed kernels are not candidates"; failures=$((failures + 1)); fi
 
-{ grep -v '^ii  linux-image-5' "$snap" | sed 's/^hi  linux-image-6\.1\.0-50-marvell/ii  linux-image-6.1.0-50-marvell/'
-  echo 'ii  linux-image-6.12.122-kirkwood 6.12.122-1'
+{ grep -v '^ii  linux-image-5' "$snap" | sed -e 's/^hi  linux-image-6\.1\.0-50-marvell/ii  linux-image-6.1.0-50-marvell/' \
+      -e '/^ii  linux-image-6\.1\.0-50-marvell/a ii  linux-image-6.12.122-kirkwood 6.12.122-1'
   printf '\n### other\nhi  linux-image-6.9.0-1-marvell 6.9.1-1\n'; } > "$TMP/custom.txt"
 expect_rc 0 "custom kernels and other sections" kg "$TMP/custom.txt"
 only '6\.1\.0-50-marvell' "ignores -kirkwood kernels and lines outside kernel-packages"

@@ -28,7 +28,8 @@ if [[ $rc -ne 0 ]] || ! check_flash_log "$rlog" "$DTB_NAME" "$MTD_KERNEL_BYTES" 
 fi
 printf '%s\t%s\t%s\n' "$(timestamp)" "$target" "rolled-back-flash" >> "$LOG_DIR/deployments.tsv"
 ok "$target is in flash. Reboot the NAS, then: scripts/verify.sh $target"
-if [[ "$target" == "$KNOWN_GOOD_KERNEL" ]]; then
-    # flash-kernel only flashes the newest installed version unless forced (PLAN.md P4).
-    warn "the next kernel or initramfs update flashes the newest installed kernel again; to keep $target, remove the newer kernel packages"
+# flash-kernel only flashes the newest installed version unless forced (PLAN.md P4).
+newest="$(nas_ssh 'linux-version list | linux-version sort --reverse | head -n 1' 2>/dev/null || true)"
+if [[ "$newest" != "$target" ]]; then
+    warn "the next kernel or initramfs update flashes the newest installed kernel (${newest:-unknown}) again; to keep $target, remove the newer kernel packages"
 fi
