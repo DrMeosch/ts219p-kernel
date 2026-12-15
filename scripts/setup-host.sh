@@ -9,7 +9,7 @@ pkgs=(
     ca-certificates                                     # git clone over https (make source)
     dpkg-dev debhelper fakeroot                         # bindeb-pkg
     u-boot-tools                                        # mkimage for the flash size check
-    shellcheck                                          # make lint
+    shellcheck jq                                       # make lint, make test
     openssh-client                                      # NAS access (ssh, scp)
 )
 sudo=""; [[ $(id -u) -eq 0 ]] || sudo="sudo"

@@ -8,7 +8,7 @@ RUN apt-get update \
       crossbuild-essential-armel gcc-arm-linux-gnueabi \
       build-essential bc bison flex libssl-dev libelf-dev \
       rsync kmod cpio xz-utils git ca-certificates \
-      dpkg-dev debhelper fakeroot u-boot-tools shellcheck make \
+      dpkg-dev debhelper fakeroot u-boot-tools shellcheck jq make \
       openssh-client \
  && rm -rf /var/lib/apt/lists/*
 

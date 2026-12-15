@@ -1,0 +1,74 @@
+# Kernel packages: `make container-build`, package checks, job summary, artifact.
+# Reusable workflow, the one build definition: ci.yml calls it for pull requests, pushes and
+# release tags; update-check.yml calls it with a kernel tag when a new 6.12.y release appears.
+name: Kernel packages
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: >-
+          Kernel tag to build (e.g. v6.12.123) with the configured DEB_REVISION. Empty: what the
+          ref says (a release tag v<version>-<revision>, else config/nas.env.example).
+        type: string
+        default: ''
+    outputs:
+      release:
+        description: Kernel release built (e.g. 6.12.123-kirkwood), also the artifact name
+        value: ${{ jobs.build.outputs.release }}
+      summary:
+        description: Markdown summary of the build (also on failure, when the job got that far)
+        value: ${{ jobs.build.outputs.summary }}
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash   # bash -eo pipefail: a failing command in a pipe fails the step
+
+jobs:
+  build:
+    name: make container-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    outputs:
+      release: ${{ steps.collect.outputs.release }}
+      summary: ${{ steps.summary.outputs.summary }}
+    env:
+      # The runner has podman too; build with docker, as the calling user (scripts/container.sh).
+      CONTAINER_ENGINE: docker
+    steps:
+      - uses: actions/checkout@v7
+      - name: Settings (base config; tag, revision and series on a tag or tag input)
+        env:
+          BUILD_KERNEL_TAG: ${{ inputs.tag }}
+        run: scripts/ci.sh settings | tee -a "$GITHUB_ENV"
+      - name: make container-build
+        run: make container-build 2>&1 | tee "$RUNNER_TEMP/build-console.log"
+      - name: Check the packages
+        id: collect
+        run: scripts/ci.sh collect "${TAG:-}" "${DEB_REVISION:-}" | tee -a "$GITHUB_OUTPUT"
+      - name: Job summary
+        id: summary
+        if: always()
+        run: |
+          scripts/ci.sh summary "$RUNNER_TEMP/build-console.log" > "$RUNNER_TEMP/summary.md"
+          cat "$RUNNER_TEMP/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          eof="EOF-$(openssl rand -hex 16)"
+          { echo "summary<<$eof"; cat "$RUNNER_TEMP/summary.md"; echo "$eof"; } >> "$GITHUB_OUTPUT"
+      - name: Upload the packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.collect.outputs.release }}
+          path: ${{ steps.collect.outputs.dir }}
+          if-no-files-found: error
+          overwrite: true
+      - name: Upload the build logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-logs
+          path: logs/
+          if-no-files-found: ignore
+          overwrite: true

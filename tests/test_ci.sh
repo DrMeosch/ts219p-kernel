@@ -38,6 +38,23 @@ for bad in v6.12.122 6.12.122-1 v6.12.122-x v6.12.122-1-rc1 vfoo-1; do
     expect_out "is not v<kernel version>-<DEB_REVISION>" "rejects $bad"
 done
 
+# --- settings: kernel tag input (workflow_call from the update check) ----------------
+expect_rc 0 "kernel tag input" env -i PATH="$PATH" HOME="$HOME" BUILD_KERNEL_TAG=v9.9.10 DEB_REVISION=4 \
+    "$R/scripts/ci.sh" settings branch main
+expect_out "^TAG=v9\.9\.10$" "builds the given tag"
+expect_out "^DEB_REVISION=4$" "with the configured revision"
+expect_out "^KERNEL_SERIES=9\.9$" "series follows the tag"
+expect_rc 0 "kernel tag input wins over a release tag ref" env -i PATH="$PATH" HOME="$HOME" BUILD_KERNEL_TAG=v9.9.10 \
+    "$R/scripts/ci.sh" settings tag v9.9.8-2
+expect_out "^TAG=v9\.9\.10$" "the input"
+expect_rc 0 "empty kernel tag input changes nothing" env -i PATH="$PATH" HOME="$HOME" BUILD_KERNEL_TAG= \
+    "$R/scripts/ci.sh" settings tag v9.9.8-2
+expect_out "^TAG=v9\.9\.8$" "the release tag"
+for bad in 9.9.10 v9.9.10-1 latest; do
+    expect_rc 1 "bad kernel tag input $bad" env -i PATH="$PATH" HOME="$HOME" BUILD_KERNEL_TAG="$bad" "$R/scripts/ci.sh" settings
+    expect_out "is not a kernel tag" "rejects $bad"
+done
+
 # --- collect: a complete release directory --------------------------------------
 make_release() {   # make_release <release> <pkgver>: fake out/<release>/ as build.sh leaves it
     local d="$TMP/out/$1"
@@ -109,6 +126,14 @@ expect_out "^\| uImage \| [0-9]+ bytes \|$" "uImage size"
 expect_out "^\| Free \| [0-9]+ bytes \(margin required: [0-9]+\) \|$" "free bytes"
 expect_out "^\| Size check \| OK: fits \|$" "size check result"
 expect_out "^\| SHA256SUMS \| [0-9]+ \|$" "file list"
+expect_out "^\| Module check \| skipped \(no nas-state/lsmod\.txt\) \|$" "says the module check was skipped"
+echo "OK: all 3 modules loaded on the NAS are available" > "$d/module-check.txt"
+expect_rc 0 "summary with a module check" ci summary
+expect_out "^\| Module check \| OK: all 3 modules loaded on the NAS are available \|$" "module check result"
+printf 'MISSING: foo\nMISSING: bar\n' > "$d/module-check.txt"
+expect_rc 0 "summary with missing modules (defconfig base: a warning)" ci summary
+expect_out "^\| Module check \| \*\*missing:\*\* bar, foo \|$" "names the missing modules"
+rm "$d/module-check.txt"
 
 rm -rf "$TMP/out"
 head -c 3100000 /dev/zero > "$TMP/zImage-big"
@@ -118,9 +143,17 @@ expect_out "^## Kernel build failed$" "says the build failed"
 expect_out "does not fit the flash" "says why"
 expect_out "^\| Free \| -?[0-9]+ bytes" "shows the free bytes"
 expect_out "^\| Size check \| \*\*TOO BIG\*\* \|$" "shows the result"
+"$R/scripts/check-size.sh" "$TMP/zImage" "$TMP/board.dtb" > "$TMP/console-mod.log" 2>&1
+printf 'MISSING: foo\nERROR: modules used on the NAS are missing\n' >> "$TMP/console-mod.log"
+expect_rc 0 "summary of a build with missing modules" ci summary "$TMP/console-mod.log"
+expect_out "^## Kernel build failed$" "says the build failed"
+expect_out "^Modules loaded on the NAS are missing" "says why"
+expect_out "^\| Size check \| OK: fits \|$" "the size check passed"
+expect_out "^\| Module check \| \*\*missing:\*\* foo \|$" "names the missing module"
 echo "compile failed" > "$TMP/console.log"
 expect_rc 0 "summary of another failure" ci summary "$TMP/console.log"
 expect_out "No packages were produced" "points to the log"
+if grep -q '^| ' "$TMP/.cmd-output"; then echo "FAILED: a table without rows"; failures=$((failures + 1)); fi
 
 # --- publish (fake gh) ------------------------------------------------------------------
 cat > "$TMP/bin/gh" <<'GH'

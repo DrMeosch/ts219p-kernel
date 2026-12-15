@@ -163,6 +163,12 @@ known_good_from_snapshot() {
     { grep '^hi ' <<<"$pkgs" || grep '^ii ' <<<"$pkgs" || true; } | cut -d' ' -f2 | sort -V | tail -n1
 }
 
+# version_newer <a> <b>: true when kernel version <a> is newer than <b> (sort -V order),
+# e.g. 6.12.10 is newer than 6.12.9. The one version comparison of the repo.
+version_newer() {
+    [[ "$1" != "$2" && "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n1)" == "$1" ]]
+}
+
 # built_releases: the out/<release>/ names that contain a linux-image .deb, oldest first; none
 # (and success) without out/. Not the out/<release>.TOO-BIG-*/ directories build.sh moves a
 # kernel that does not fit to.
